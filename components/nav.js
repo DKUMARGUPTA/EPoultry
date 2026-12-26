@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   IcHome, IcEgg, IcCamera, IcShield, IcCalc, IcDoc, IcShed, IcGear, IcMenu, IcClose, IcBird,
-  IcMicro, IcUsers, IcCrown, IcTag, IcLogout, IcHealth,
+  IcMicro, IcUsers, IcCrown, IcTag, IcLogout, IcHealth, IcCloud,
 } from './icons';
 
 const BASE_ITEMS = [
@@ -15,6 +15,7 @@ const BASE_ITEMS = [
   { href: '/scan-fecal', label: 'Poop Scan', Icon: IcHealth },
   { href: '/vaccines', label: 'Vaccines', Icon: IcShield },
   { href: '/fcr', label: 'FCR & Cost', Icon: IcCalc },
+  { href: '/weather', label: 'Weather', Icon: IcCloud },
   { href: '/scan-audio', label: 'Audio Scan', Icon: IcMicro },
   { href: '/eggs', label: 'Eggs', Icon: IcEgg },
   { href: '/reports', label: 'Reports', Icon: IcDoc },

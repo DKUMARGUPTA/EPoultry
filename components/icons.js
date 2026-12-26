@@ -116,3 +116,13 @@ export function IcHealth() {
     <svg {...base}><path {...P} d="M12 20.5S4 14.6 4 9.6a4.6 4.6 0 0 1 8-3.1 4.6 4.6 0 0 1 8 3.1c0 5-8 10.9-8 10.9Z" /><path {...P} d="M7.5 11h2.2l1.1-2.2 1.7 4 1.1-1.8h2.9" /></svg>
   );
 }
+export function IcCloud() {
+  return (
+    <svg {...base}><path {...P} d="M7 18.5a4.2 4.2 0 0 1-.6-8.4A5.5 5.5 0 0 1 17.2 9a3.9 3.9 0 0 1-.7 9.5H7Z" /></svg>
+  );
+}
+export function IcThermo() {
+  return (
+    <svg {...base}><path {...P} d="M10 4a2 2 0 0 1 4 0v9.2a4.2 4.2 0 1 1-4 0V4Z" /><path {...P} d="M12 9.5v5.5" /></svg>
+  );
+}

@@ -13,6 +13,9 @@ export default function SettingsClient({ initial }) {
     aiTimeoutMs: initial.aiTimeoutMs || '15000',
     aiFecalEndpoint: initial.aiFecalEndpoint || '',
     aiAudioEndpoint: initial.aiAudioEndpoint || '',
+    farmCity: initial.farmCity || '',
+    farmLat: initial.farmLat || '',
+    farmLon: initial.farmLon || '',
   });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -23,6 +26,19 @@ export default function SettingsClient({ initial }) {
   useEffect(() => {
     fetch('/api/training-samples').then((r) => r.json()).then(setFlywheel).catch(() => {});
   }, []);
+
+  async function useMyLocation() {
+    if (!navigator.geolocation) { setMsg('Geolocation not available — enter coordinates manually.'); return; }
+    setMsg('Detecting location…');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setForm((f) => ({ ...f, farmLat: pos.coords.latitude.toFixed(4), farmLon: pos.coords.longitude.toFixed(4) }));
+        setMsg('Coordinates filled — press Save Settings.');
+      },
+      () => setMsg('Location permission denied — enter city or coordinates manually.'),
+      { timeout: 10000 },
+    );
+  }
 
   async function save() {
     setBusy(true); setMsg('');
@@ -119,6 +135,23 @@ cd engine-service && uvicorn server:app --host 127.0.0.1 --port 8001`}</pre>
           answer <code className="inline">{'{ prediction, confidence }'}</code> / <code className="inline">{'{ stressScore, alertLevel }'}</code>.
           If any request fails, times out, or returns nothing, the app <b>automatically falls back</b> to the built-in engine and labels
           the result <code className="inline">builtin-fallback</code>.
+        </div>
+      </div>
+
+      <div className="card">
+        <h3>Farm Location — Weather Advisor</h3>
+        <p className="muted" style={{ fontSize: 12, marginTop: 0 }}>
+          Used by the Weather Advisor to give location-aware advisories (heat-stress THI watch, brooding checks,
+          monsoon protocols) for every running batch. City name alone is enough — the app geocodes it automatically.
+        </p>
+        <div className="row mt8">
+          <div className="field" style={{ flex: 2 }}>
+            <label>Farm city / town</label>
+            <input value={form.farmCity} onChange={set('farmCity')} placeholder="e.g. Namakkal, Tamil Nadu" />
+          </div>
+          <div className="field"><label>Latitude (optional)</label><input value={form.farmLat} onChange={set('farmLat')} placeholder="17.385" /></div>
+          <div className="field"><label>Longitude (optional)</label><input value={form.farmLon} onChange={set('farmLon')} placeholder="78.4867" /></div>
+          <button className="btn b-ghost" style={{ alignSelf: 'flex-end' }} onClick={useMyLocation}>Detect</button>
         </div>
       </div>
 

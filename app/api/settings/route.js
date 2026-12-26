@@ -16,7 +16,7 @@ export async function POST(req) {
   if (res) return res;
 
   const body = await req.json();
-  const allowed = ['aiProvider', 'aiEndpoint', 'aiModel', 'aiTimeoutMs', 'aiFecalEndpoint', 'aiAudioEndpoint'];
+  const allowed = ['aiProvider', 'aiEndpoint', 'aiModel', 'aiTimeoutMs', 'aiFecalEndpoint', 'aiAudioEndpoint', 'farmLat', 'farmLon', 'farmCity'];
   for (const key of allowed) {
     if (body[key] !== undefined) {
       await db.appSetting.upsert({
