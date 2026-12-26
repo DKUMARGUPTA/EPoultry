@@ -1,0 +1,69 @@
+import { db } from '@/lib/db';
+import { requireUser } from '@/lib/auth';
+import { checkScanQuota, featureEnabled } from '@/lib/plans';
+import { scoreAudio, runExternalAudio } from '@/lib/audio';
+import { logActivity } from '@/lib/log';
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 30;
+
+/**
+ * Audio health scan endpoint.
+ * Body: { features: {durationSec, rms, rmsStd, peakRatio, peakRate, zcr, silenceRatio}, flockId? }
+ * Engine: configured external audio endpoint (settings.aiAudioEndpoint) else builtin-audio-v1.
+ */
+export async function POST(req) {
+  const { user, res } = await requireUser(req, 'FARMER');
+  if (res) return res;
+
+  if (user.farmId && !featureEnabled(user.plan, 'audioAI')) {
+    return Response.json({ error: 'Audio Health Scan is a Pro feature — upgrade your plan to use sound-based monitoring.', upgradeRequired: true }, { status: 402 });
+  }
+  const quotaRes = await checkScanQuota(user);
+  if (quotaRes) return quotaRes;
+
+  const body = await req.json().catch(() => null);
+  if (!body?.features || typeof body.features !== 'object') {
+    return Response.json({ error: 'features object is required' }, { status: 400 });
+  }
+  const flockId = body.flockId ? parseInt(body.flockId) : null;
+
+  const settings = await db.appSetting.findMany();
+  const s = Object.fromEntries(settings.map((x) => [x.key, x.value]));
+
+  let result = null;
+  const notes = [];
+  if (s.aiAudioEndpoint) {
+    try {
+      const ext = await runExternalAudio({ endpoint: s.aiAudioEndpoint, features: body.features, timeoutMs: parseInt(s.aiTimeoutMs) || 12000 });
+      result = { ...ext, advice: null };
+    } catch (e) {
+      notes.push(`External audio engine failed (${e.message}) — used built-in scorer.`);
+    }
+  }
+  if (!result) {
+    result = scoreAudio(body.features);
+    result.engine = notes.length ? 'builtin-fallback' : 'builtin-audio-v1';
+  }
+  if (notes.length) result.notes = notes;
+  result.saved = false;
+
+  try {
+    await db.audioScan.create({
+      data: {
+        farmId: user.farmId ?? null,
+        flockId,
+        stressScore: result.stressScore,
+        alertLevel: result.alertLevel,
+        stats: JSON.stringify(result.stats || {}),
+        engine: result.engine || 'builtin-audio-v1',
+      },
+    });
+    result.saved = true;
+    await logActivity({ farmId: user.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name, action: 'scan.audio', detail: `stress ${result.stressScore}/100 (${result.alertLevel})` });
+  } catch (e) {
+    result.notes = [...(result.notes || []), `Could not save scan: ${e.message}`];
+  }
+
+  return Response.json(result);
+}

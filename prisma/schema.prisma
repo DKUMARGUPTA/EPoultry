@@ -1,0 +1,205 @@
+// TaulCam v7 SaaS — Prisma schema (SQLite)
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+// ---------------- SaaS tenancy ----------------
+model Farm {
+  id        Int      @id @default(autoincrement())
+  name      String
+  ownerName String   @default("")
+  phone     String?
+  city      String?
+  plan      String   @default("FREE") // FREE | PRO | ENTERPRISE
+  createdAt DateTime @default(now())
+  users     User[]
+  sheds     Shed[]
+  flocks    Flock[]
+  eggRecords    EggRecord[]
+  diseaseScans  DiseaseScan[]
+  audioScans    AudioScan[]
+}
+
+model User {
+  id           Int       @id @default(autoincrement())
+  farmId       Int?
+  farm         Farm?     @relation(fields: [farmId], references: [id])
+  name         String
+  email        String    @unique
+  passwordHash String
+  role         String    @default("FARMER") // SUPER_ADMIN | FARM_ADMIN | FARMER
+  phone        String?
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  sessions     Session[]
+}
+
+model Session {
+  id        String   @id // opaque random token
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+// ---------------- Operations (tenant-scoped via farmId) ----------------
+model Shed {
+  id        Int      @id @default(autoincrement())
+  farmId    Int?
+  farm      Farm?    @relation(fields: [farmId], references: [id])
+  name      String
+  capacity  Int      @default(5000)
+  areaM2    Float? // floor area in square meters — for stocking density checks
+  notes     String?
+  createdAt DateTime @default(now())
+  flocks    Flock[]
+}
+
+model Flock {
+  id         Int              @id @default(autoincrement())
+  farmId     Int?
+  farm       Farm?            @relation(fields: [farmId], references: [id])
+  code       String           @unique
+  breed      String // Cobb430Y | Ross308
+  shedId     Int?
+  shed       Shed?            @relation(fields: [shedId], references: [id])
+  startDate  DateTime
+  chickCount Int
+  chickCost  Float            @default(38) // INR per chick
+  status     String           @default("ACTIVE") // ACTIVE | COMPLETED
+  notes      String?
+  createdAt  DateTime         @default(now())
+  entries    DailyEntry[]
+  analyses   AnalysisResult[]
+  vaccines   VaccineTask[]
+  diseaseScans DiseaseScan[]
+  audioScans   AudioScan[]
+  trainingSamples TrainingSample[]
+}
+
+model DailyEntry {
+  id        Int      @id @default(autoincrement())
+  flockId   Int
+  flock     Flock    @relation(fields: [flockId], references: [id], onDelete: Cascade)
+  date      DateTime
+  dayNumber Int
+  mortality Int      @default(0)
+  feedKg    Float    @default(0)
+  waterL    Float?
+  avgWeight Float?
+  minWeight Float?
+  maxWeight Float?
+  tempC     Float?
+  notes     String?
+  createdAt DateTime @default(now())
+}
+
+model AnalysisResult {
+  id              Int      @id @default(autoincrement())
+  flockId         Int?
+  flock           Flock?   @relation(fields: [flockId], references: [id])
+  birdCount       Int
+  avgWeight       Float
+  minWeight       Float
+  maxWeight       Float
+  uniformity      Float
+  cvPercent       Float
+  smallCount      Int
+  riskLevel       String // Low | Medium | High
+  engine          String // builtin-heuristic-v2 | external | builtin-fallback
+  recommendations String? // JSON array
+  birdDetails     String? // JSON array of per-bird weights
+  createdAt       DateTime @default(now())
+}
+
+model VaccineTask {
+  id        Int       @id @default(autoincrement())
+  flockId   Int
+  flock     Flock     @relation(fields: [flockId], references: [id], onDelete: Cascade)
+  dayNumber Int
+  vaccine   String
+  method    String
+  dose      String?
+  dueDate   DateTime
+  status    String    @default("PENDING") // PENDING | DONE | SKIPPED
+  doneAt    DateTime?
+  notes     String?
+}
+
+model AppSetting {
+  key   String @id
+  value String
+}
+
+// ---------------- AI modules ----------------
+model DiseaseScan {
+  id            Int      @id @default(autoincrement())
+  farmId        Int?
+  farm          Farm?    @relation(fields: [farmId], references: [id])
+  flockId       Int?
+  flock         Flock?   @relation(fields: [flockId], references: [id])
+  prediction    String // Healthy | Coccidiosis | Salmonella | Newcastle
+  confidence    Float
+  probabilities String // JSON map of class -> probability
+  severity      String // Low | Medium | High
+  action        String?
+  engine        String // builtin-fecal-v1 | external | builtin-fallback
+  createdAt     DateTime @default(now())
+}
+
+model AudioScan {
+  id          Int      @id @default(autoincrement())
+  farmId      Int?
+  farm        Farm?    @relation(fields: [farmId], references: [id])
+  flockId     Int?
+  flock       Flock?   @relation(fields: [flockId], references: [id])
+  stressScore Float // 0-100
+  alertLevel  String // Low | Medium | High
+  stats       String? // JSON: rms, peaks, zcr, duration...
+  engine      String // builtin-audio-v1 | external
+  createdAt   DateTime @default(now())
+}
+
+model EggRecord {
+  id        Int      @id @default(autoincrement())
+  farmId    Int
+  farm      Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  date      DateTime
+  collected Int
+  broken    Int      @default(0)
+  small     Int      @default(0)
+  medium    Int      @default(0)
+  large     Int      @default(0)
+  xl        Int      @default(0)
+  notes     String?
+  createdAt DateTime @default(now())
+}
+
+model TrainingSample {
+  id        Int      @id @default(autoincrement())
+  flockId   Int?
+  flock     Flock?   @relation(fields: [flockId], references: [id])
+  birdCount Int
+  avgWeight Float
+  breed     String?
+  age       Int?
+  source    String   @default("analyzer") // analyzer | manual
+  createdAt DateTime @default(now())
+}
+
+// ---------------- Enterprise audit trail ----------------
+model ActivityLog {
+  id        Int      @id @default(autoincrement())
+  farmId    Int?
+  farmName  String? // denormalised for admin feed display
+  userId    Int?
+  actor     String // who did it (name or "system")
+  action    String // e.g. flock.create, entry.add, scan.fecal
+  detail    String?
+  createdAt DateTime @default(now())
+}

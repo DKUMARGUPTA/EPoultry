@@ -1,0 +1,22 @@
+{
+  "name": "taulcam-platform",
+  "version": "6.0.0",
+  "private": true,
+  "description": "TaulCam — World-class poultry flock management platform with AI photo analysis",
+  "scripts": {
+    "dev": "next dev -p 3000 -H 0.0.0.0",
+    "build": "prisma generate && next build",
+    "start": "next start -p 3000",
+    "postinstall": "prisma generate",
+    "setup": "prisma generate && prisma db push && node prisma/seed.mjs"
+  },
+  "dependencies": {
+    "@prisma/client": "^6",
+    "next": "^15",
+    "react": "^18",
+    "react-dom": "^18"
+  },
+  "devDependencies": {
+    "prisma": "^6"
+  }
+}

@@ -1,0 +1,97 @@
+// Drop-in Prisma schema for Vercel + Neon / Railway / Render Postgres.
+// Usage on deployment day:
+//   cp prisma/schema.postgres.prisma prisma/schema.prisma
+//   npx prisma db push            (against the cloud DATABASE_URL from .env)
+//   node prisma/seed.mjs          (optional demo data)
+//   git commit + push  ->  Vercel auto-deploys
+//
+// Everything else in the app stays exactly the same.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgres"
+  url      = env("DATABASE_URL")
+}
+
+model Shed {
+  id        Int      @id @default(autoincrement())
+  name      String
+  capacity  Int      @default(5000)
+  notes     String?
+  createdAt DateTime @default(now())
+  flocks    Flock[]
+}
+
+model Flock {
+  id         Int              @id @default(autoincrement())
+  code       String           @unique
+  breed      String // Cobb430Y | Ross308
+  shedId     Int?
+  shed       Shed?            @relation(fields: [shedId], references: [id])
+  startDate  DateTime
+  chickCount Int
+  chickCost  Float            @default(38) // INR per chick
+  status     String           @default("ACTIVE") // ACTIVE | COMPLETED
+  notes      String?
+  createdAt  DateTime         @default(now())
+  entries    DailyEntry[]
+  analyses   AnalysisResult[]
+  vaccines   VaccineTask[]
+}
+
+model DailyEntry {
+  id        Int      @id @default(autoincrement())
+  flockId   Int
+  flock     Flock    @relation(fields: [flockId], references: [id], onDelete: Cascade)
+  date      DateTime
+  dayNumber Int
+  mortality Int      @default(0)
+  feedKg    Float    @default(0)
+  waterL    Float?
+  avgWeight Float?
+  minWeight Float?
+  maxWeight Float?
+  tempC     Float?
+  notes     String?
+  createdAt DateTime @default(now())
+}
+
+model AnalysisResult {
+  id              Int      @id @default(autoincrement())
+  flockId         Int?
+  flock           Flock?   @relation(fields: [flockId], references: [id])
+  birdCount       Int
+  avgWeight       Float
+  minWeight       Float
+  maxWeight       Float
+  uniformity      Float
+  cvPercent       Float
+  smallCount      Int
+  riskLevel       String // Low | Medium | High
+  engine          String // builtin-heuristic-v2 | external | builtin-fallback
+  recommendations String? // JSON array
+  birdDetails     String? // JSON array of per-bird weights
+  createdAt       DateTime @default(now())
+}
+
+model VaccineTask {
+  id        Int       @id @default(autoincrement())
+  flockId   Int
+  flock     Flock     @relation(fields: [flockId], references: [id], onDelete: Cascade)
+  dayNumber Int
+  vaccine   String
+  method    String
+  dose      String?
+  dueDate   DateTime
+  status    String    @default("PENDING") // PENDING | DONE | SKIPPED
+  doneAt    DateTime?
+  notes     String?
+}
+
+model AppSetting {
+  key   String @id
+  value String
+}

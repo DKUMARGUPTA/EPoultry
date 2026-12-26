@@ -1,0 +1,113 @@
+import { db } from '@/lib/db';
+import { getExpectedWeight } from '@/lib/growth';
+import { builtinAnalyze, buildRecommendations, normalizeExternal, runExternal } from '@/lib/engine';
+import { requireUser } from '@/lib/auth';
+import { checkScanQuota } from '@/lib/plans';
+import { logActivity } from '@/lib/log';
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 30;
+
+/**
+ * Unified analysis endpoint.
+ * Body: { imageBase64?, mimeType?, blobs?, coverage?, params: { breed, age, flockId? } }
+ * Engine resolution: Settings -> external endpoint (YOLO/FastAPI/Roboflow) with
+ * graceful fallback to the built-in heuristic engine.
+ */
+export async function POST(req) {
+  const { user, res } = await requireUser(req, 'FARMER');
+  if (res) return res;
+  const quotaRes = await checkScanQuota(user);
+  if (quotaRes) return quotaRes;
+
+  let body;
+  try {
+    body = await req.json();
+  } catch {
+    return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
+  }
+
+  const { imageBase64, mimeType = 'image/jpeg', blobs = [], coverage = 0, params = {} } = body;
+  const breed = params.breed || 'Cobb430Y';
+  const age = parseInt(params.age) || 25;
+  const expected = getExpectedWeight(breed, age).mixed;
+
+  const settings = await db.appSetting.findMany();
+  const s = Object.fromEntries(settings.map((x) => [x.key, x.value]));
+
+  let payload = null;
+  const notes = [];
+
+  // --- 1. Try the configured external engine (YOLO VPS / Roboflow / custom) ---
+  if (s.aiProvider === 'external' && s.aiEndpoint && imageBase64) {
+    try {
+      const json = await runExternal({
+        endpoint: s.aiEndpoint,
+        imageBase64,
+        mimeType,
+        params: { breed, age, expectedKg: expected },
+        timeoutMs: parseInt(s.aiTimeoutMs) || 15000,
+      });
+      const norm = normalizeExternal(json, expected);
+      if (norm && (norm.birds?.length || norm.count)) {
+        payload = norm;
+        if (norm.summaryOnly) {
+          payload.engine = 'external';
+          payload.confidence = 'medium';
+          payload.riskLevel = payload.uniformity != null && payload.uniformity < 80 ? 'High' : 'Medium';
+          payload.notes = notes;
+        }
+      } else {
+        notes.push('External engine returned no usable detections — used built-in engine.');
+      }
+    } catch (e) {
+      notes.push(`External engine failed (${e.message}) — fell back to built-in engine.`);
+    }
+  } else if (s.aiProvider === 'external' && !imageBase64) {
+    notes.push('External engine selected but no image was sent — used built-in engine.');
+  }
+
+  // --- 2. Built-in heuristic fallback ---
+  if (!payload) {
+    payload = builtinAnalyze({ blobs, coverage, expectedKg: expected });
+    payload.engine = notes.length && s.aiProvider === 'external' ? 'builtin-fallback' : payload.engine;
+  }
+  if (notes.length) payload.notes = [...notes, ...(payload.notes || [])];
+
+  payload.expectedKg = expected;
+  payload.recommendations = buildRecommendations({
+    uniformity: payload.uniformity,
+    riskLevel: payload.riskLevel,
+    avgWeight: payload.avgWeight,
+    expectedKg: expected,
+  });
+
+  // --- 3. Persist when a flock context is provided ---
+  if (params.flockId && payload.count > 0) {
+    try {
+      await db.analysisResult.create({
+        data: {
+          flockId: parseInt(params.flockId),
+          birdCount: payload.count,
+          avgWeight: payload.avgWeight ?? 0,
+          minWeight: payload.minWeight ?? 0,
+          maxWeight: payload.maxWeight ?? 0,
+          uniformity: payload.uniformity ?? 0,
+          cvPercent: payload.cvPercent ?? 0,
+          smallCount: payload.smallCount ?? 0,
+          riskLevel: payload.riskLevel ?? 'Unknown',
+          engine: payload.engine,
+          recommendations: JSON.stringify(payload.recommendations),
+          birdDetails: JSON.stringify(payload.birds || []),
+        },
+      });
+      payload.saved = true;
+      await logActivity({ farmId: user.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name, action: 'scan.weight', detail: `${flock?.code || 'flock #' + params.flockId} · ${payload.count} birds · avg ${payload.avgWeight} kg` });
+    } catch (e) {
+      payload.saved = false;
+      payload.notes = [...(payload.notes || []), `Could not save result: ${e.message}`];
+    }
+  }
+
+  return Response.json(payload);
+}

@@ -1,0 +1,132 @@
+'use client';
+
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect } from 'react';
+
+export default function SettingsClient({ initial }) {
+  const router = useRouter();
+  const [form, setForm] = useState({
+    aiProvider: initial.aiProvider || 'builtin',
+    aiEndpoint: initial.aiEndpoint || '',
+    aiModel: initial.aiModel || '',
+    aiTimeoutMs: initial.aiTimeoutMs || '15000',
+    aiFecalEndpoint: initial.aiFecalEndpoint || '',
+    aiAudioEndpoint: initial.aiAudioEndpoint || '',
+  });
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [testMsg, setTestMsg] = useState(null);
+  const [flywheel, setFlywheel] = useState(null);
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+
+  useEffect(() => {
+    fetch('/api/training-samples').then((r) => r.json()).then(setFlywheel).catch(() => {});
+  }, []);
+
+  async function save() {
+    setBusy(true); setMsg('');
+    const res = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
+    setBusy(false);
+    setMsg(res.ok ? 'Settings saved.' : 'Save failed.');
+    router.refresh();
+  }
+
+  async function test() {
+    setTestMsg({ ok: null, message: 'Testing…' });
+    const res = await fetch('/api/settings/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: form.aiEndpoint }) });
+    const data = await res.json();
+    setTestMsg(data);
+  }
+
+  async function contribute() {
+    const count = prompt('How many birds did you count in the last photo?', '');
+    const weight = prompt('Verified average weight (kg)?', '');
+    if (!count || !weight) return;
+    const res = await fetch('/api/training-samples', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ birdCount: count, avgWeight: weight, source: 'manual' }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      setFlywheel((f) => ({ ...f, count: data.count }));
+      setMsg(`Thanks! Sample contributed — dataset now has ${data.count} verified pairs.`);
+    } else {
+      setMsg(data.error || 'Contribution failed — please log in first.');
+    }
+  }
+
+  return (
+    <>
+      <div className="card">
+        <h3>AI Inference Engine</h3>
+        <div className="row" style={{ marginBottom: 4 }}>
+          <div className="field" style={{ flex: 2 }}>
+            <label>Provider</label>
+            <select value={form.aiProvider} onChange={set('aiProvider')}>
+              <option value="builtin">Built-in heuristic (canvas CV + growth curves) — default</option>
+              <option value="external">Custom external endpoint (YOLO / FastAPI / Roboflow)</option>
+            </select>
+          </div>
+          <div className="field"><label>Timeout (ms)</label><input type="number" value={form.aiTimeoutMs} onChange={set('aiTimeoutMs')} /></div>
+        </div>
+        <div className="row">
+          <div className="field" style={{ flex: 2 }}>
+            <label>Weight engine endpoint URL (POST)</label>
+            <input value={form.aiEndpoint} onChange={set('aiEndpoint')} placeholder="https://your-oracle-vps:8000/api/v1/estimate-weight" />
+          </div>
+          <div className="field"><label>Model name (informational)</label><input value={form.aiModel} onChange={set('aiModel')} placeholder="yolov8n-taulcam-v1" /></div>
+        </div>
+        <div className="row mt8">
+          <div className="field" style={{ flex: 2 }}>
+            <label>Poop Scan external endpoint (optional CNN classifier)</label>
+            <input value={form.aiFecalEndpoint} onChange={set('aiFecalEndpoint')} placeholder="https://your-vps:8000/api/v1/classify-fecal" />
+          </div>
+          <div className="field" style={{ flex: 2 }}>
+            <label>Audio external endpoint (optional)</label>
+            <input value={form.aiAudioEndpoint} onChange={set('aiAudioEndpoint')} placeholder="https://your-vps:8000/api/v1/score-audio" />
+          </div>
+        </div>
+        <div className="row mt12">
+          <button className="btn b-blue" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save Settings'}</button>
+          <button className="btn b-ghost" onClick={test} disabled={!form.aiEndpoint}>Test Connection</button>
+          {msg && <span className="muted" style={{ alignSelf: 'center' }}>{msg}</span>}
+        </div>
+        {testMsg && (
+          <div className={testMsg.ok == null ? 'note mt8' : testMsg.ok ? 'successbox mt8' : 'warning mt8'}>
+            <b>Connection test:</b> {testMsg.message}
+          </div>
+        )}
+        <div className="note mt12" style={{ fontSize: 11.5 }}>
+          <b>External weight engine contract</b> — your endpoint receives:
+          <pre className="mono" style={{ margin: '6px 0', whiteSpace: 'pre-wrap' }}>{`POST <endpoint>
+{ "image": "<base64 jpeg>", "mimeType": "image/jpeg",
+  "params": { "breed": "Cobb430Y", "age": 25, "expectedKg": 1.25 } }`}</pre>
+          and should answer:
+          <pre className="mono" style={{ margin: '6px 0', whiteSpace: 'pre-wrap' }}>{`{ "birds": [ { "bbox": [x1, y1, x2, y2], "weight_kg": 1.21 }, … ] }
+// or a summary: { "count": 34, "avg_kg": 1.24, "uniformity": 87.2 }`}</pre>
+          Fecal/audio endpoints receive the extracted features instead of images: <code className="inline">{'{ features: {…} }'}</code> and
+          answer <code className="inline">{'{ prediction, confidence }'}</code> / <code className="inline">{'{ stressScore, alertLevel }'}</code>.
+          If any request fails, times out, or returns nothing, the app <b>automatically falls back</b> to the built-in engine and labels
+          the result <code className="inline">builtin-fallback</code>.
+        </div>
+      </div>
+
+      <div className="card">
+        <h3>Data Flywheel — Your Models Get Smarter With Every Photo</h3>
+        <div className="flex-between">
+          <div>
+            <div style={{ fontSize: 30, fontWeight: 900, color: 'var(--primary)' }}>{flywheel?.count ?? '…'}</div>
+            <div className="muted">verified (photo-count, confirmed-weight) pairs collected — these train the next fine-tuned TaulCam vision model.</div>
+          </div>
+          <button className="btn b-green" onClick={contribute}>Contribute a verified sample</button>
+        </div>
+        <p className="muted mt8">
+          Every weight analysis where you confirm the average weight becomes a training sample. After ~2,000 pairs we fine-tune
+          the regression on Indian farm conditions — accuracy improves for everyone, and Enterprise farms get private models.
+        </p>
+      </div>
+    </>
+  );
+}
