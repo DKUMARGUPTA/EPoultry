@@ -5,24 +5,15 @@ import { SectionCard, Empty } from '@/components/charts';
 import { FarmPlanSelect, UserAdminActions } from '@/components/admin-client';
 import { fmtDate, num, inr } from '@/lib/format';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminPage() {
   const user = await getSessionUser();
-
-  if (!user || user.role !== 'SUPER_ADMIN') {
-    return (
-      <>
-        <div className="page-title">Admin Console</div>
-        <div className="card">
-          <Empty>
-            The console is for <b>Super Admins</b> only.<br />Sign in with super@taulcam.app / super123 (demo) from the <Link className="link" href="/login">login page</Link>.
-          </Empty>
-        </div>
-      </>
-    );
-  }
+  if (!user) redirect('/login');
+  // Non-super-admins never reach the console — straight back to the dashboard.
+  if (user.role !== 'SUPER_ADMIN') redirect('/');
 
   const monthStart = new Date();
   monthStart.setDate(1);

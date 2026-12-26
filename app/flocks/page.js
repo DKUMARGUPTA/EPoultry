@@ -4,10 +4,14 @@ import { getExpectedWeight, breedName } from '@/lib/growth';
 import { SectionCard, StatusChip, RiskChip, Empty } from '@/components/charts';
 import FlockForm from '@/components/flock-form';
 import { num, kg, pct, fmtDate, flockDayNumber } from '@/lib/format';
+import { redirect } from 'next/navigation';
+import { getSessionUser } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 export default async function Flocks() {
+  const user = await getSessionUser();
+  if (!user) redirect('/login');
   const [flocks, sheds] = await Promise.all([
     db.flock.findMany({
       orderBy: { createdAt: 'desc' },

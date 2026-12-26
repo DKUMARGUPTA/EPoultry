@@ -1,8 +1,12 @@
 import WeatherClient from '@/components/weather-client';
+import { redirect } from 'next/navigation';
+import { getSessionUser } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
-export default function WeatherPage() {
+export default async function WeatherPage() {
+  const user = await getSessionUser();
+  if (!user) redirect('/login');
   return (
     <>
       <div className="page-title">Weather Advisor</div>

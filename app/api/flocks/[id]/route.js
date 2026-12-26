@@ -1,28 +1,38 @@
 import { db } from '@/lib/db';
+import { requireUser, requireFlock } from '@/lib/auth';
+import { logActivity } from '@/lib/log';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req, { params }) {
+  const { user, res } = await requireUser(req);
+  if (res) return res;
   const { id } = await params;
-  const flock = await db.flock.findUnique({
-    where: { id: parseInt(id) },
-    include: {
-      shed: true,
-      entries: { orderBy: { dayNumber: 'asc' } },
-      analyses: { orderBy: { createdAt: 'desc' }, take: 20 },
-      vaccines: { orderBy: { dayNumber: 'asc' } },
-      feedPhases: { orderBy: { startDay: 'asc' } },
-    },
+  const { flock, res: flockRes } = await requireFlock(user, id, {
+    shed: true,
+    entries: { orderBy: { dayNumber: 'asc' } },
+    analyses: { orderBy: { createdAt: 'desc' }, take: 20 },
+    vaccines: { orderBy: { dayNumber: 'asc' } },
+    feedPhases: { orderBy: { startDay: 'asc' } },
   });
-  if (!flock) return Response.json({ error: 'Flock not found' }, { status: 404 });
+  if (flockRes) return flockRes;
   return Response.json(flock);
 }
 
 export async function PATCH(req, { params }) {
+  const { user, res } = await requireUser(req, 'FARMER');
+  if (res) return res;
   const { id } = await params;
-  const body = await req.json();
-  const flock = await db.flock.update({
-    where: { id: parseInt(id) },
+  const { flock, res: flockRes } = await requireFlock(user, id);
+  if (flockRes) return flockRes;
+
+  const body = await req.json().catch(() => null);
+  if (!body) return Response.json({ error: 'Invalid JSON body' }, { status: 400 });
+  if (body.chickCost != null && (Number.isNaN(parseFloat(body.chickCost)) || parseFloat(body.chickCost) < 0)) {
+    return Response.json({ error: 'Chick cost must be a non-negative number' }, { status: 400 });
+  }
+  const updated = await db.flock.update({
+    where: { id: flock.id },
     data: {
       ...(body.status ? { status: body.status } : {}),
       ...(body.shedId !== undefined ? { shedId: body.shedId ? parseInt(body.shedId) : null } : {}),
@@ -31,11 +41,23 @@ export async function PATCH(req, { params }) {
       ...(body.vaccinationMode && ['TEMPLATE', 'CUSTOM', 'NONE'].includes(body.vaccinationMode) ? { vaccinationMode: body.vaccinationMode } : {}),
     },
   });
-  return Response.json(flock);
+  await logActivity({
+    farmId: flock.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name,
+    action: 'flock.update', detail: `${flock.code} updated`,
+  });
+  return Response.json(updated);
 }
 
 export async function DELETE(req, { params }) {
+  const { user, res } = await requireUser(req, 'FARM_ADMIN');
+  if (res) return res;
   const { id } = await params;
-  await db.flock.delete({ where: { id: parseInt(id) } });
+  const { flock, res: flockRes } = await requireFlock(user, id);
+  if (flockRes) return flockRes;
+  await db.flock.delete({ where: { id: flock.id } });
+  await logActivity({
+    farmId: flock.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name,
+    action: 'flock.delete', detail: `${flock.code} · ${flock.breed} · ${flock.chickCount} chicks`,
+  });
   return Response.json({ ok: true });
 }

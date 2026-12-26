@@ -4,11 +4,13 @@ import { SectionCard, Empty } from '@/components/charts';
 import AudioClient from '@/components/audio-client';
 import { fmtDate, timeAgo } from '@/lib/format';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 
 export const dynamic = 'force-dynamic';
 
 export default async function ScanAudioPage() {
   const user = await getSessionUser();
+  if (!user) redirect('/login');
   const flockWhere = user?.farmId ? { farmId: user.farmId, status: 'ACTIVE' } : { status: 'ACTIVE' };
   const scanWhere = user?.farmId ? { farmId: user.farmId } : {};
 

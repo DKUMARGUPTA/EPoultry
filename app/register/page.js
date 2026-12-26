@@ -46,7 +46,7 @@ export default function RegisterPage() {
           </div>
           <div className="row mt8">
             <div className="field" style={{ flex: 2 }}><label>Email</label><input type="email" value={form.email} onChange={set('email')} placeholder="you@farm.com" required /></div>
-            <div className="field"><label>Password (min 6)</label><input type="password" value={form.password} onChange={set('password')} placeholder="••••••••" required /></div>
+            <div className="field"><label>Password (min 8, letters + numbers)</label><input type="password" value={form.password} onChange={set('password')} placeholder="••••••••" minLength={8} required /></div>
           </div>
           <button className="btn b-blue mt12" style={{ width: '100%', justifyContent: 'center' }} disabled={busy}>
             {busy ? 'Creating…' : 'Create Farm — Free Plan'}

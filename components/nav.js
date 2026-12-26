@@ -27,6 +27,7 @@ const BASE_ITEMS = [
 ];
 
 const AUTH_PAGES = ['/login', '/register'];
+const PUBLIC_PAGES = ['/', '/pricing'];
 const ROLE_LABEL = { SUPER_ADMIN: 'Super Admin', FARM_ADMIN: 'Farm Admin', FARMER: 'Farmer' };
 const PLAN_LABEL = { FREE: 'Free plan', PRO: 'Pro plan', ENTERPRISE: 'Enterprise' };
 const SHORT_LABEL = { '/scan-fecal': 'Poop', '/scan-audio': 'Audio', '/eggs': 'Eggs', '/dashboard': 'Home' };
@@ -50,18 +51,27 @@ export default function Nav() {
     return () => { live = false; };
   }, [pathname]);
 
-  // Auth guard: bounce to /login when signed out (except on auth pages)
+  // Client-side guard for protected pages only (middleware is the first line;
+  // this catches in-app navigations after the session dies mid-use).
   useEffect(() => {
-    if (AUTH_PAGES.includes(pathname)) return;
+    if (AUTH_PAGES.includes(pathname) || PUBLIC_PAGES.includes(pathname)) return;
     if (me === null) {
-      fetch('/api/auth/me').then((r) => { if (r.status === 401) router.replace('/login'); }).catch(() => {});
+      fetch('/api/auth/me').then((r) => { if (r.status === 401) router.replace('/login?next=' + encodeURIComponent(pathname)); }).catch(() => {});
     }
   }, [me, pathname, router]);
 
-  if (AUTH_PAGES.includes(pathname)) {
+  const isPublic = AUTH_PAGES.includes(pathname) || PUBLIC_PAGES.includes(pathname);
+
+  if (AUTH_PAGES.includes(pathname) || (isPublic && me === null)) {
     return (
       <header className="appbar">
         <span className="brand" style={{ color: '#fff' }}><IcBird /> TaulCam <span className="tag">v7.0 · SaaS Poultry Platform</span></span>
+        {isPublic && (
+          <>
+            <div className="spacer" />
+            <Link href="/login" className="hbadge" style={{ textDecoration: 'none', color: '#fff' }}>SIGN IN</Link>
+          </>
+        )}
       </header>
     );
   }

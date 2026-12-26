@@ -1,16 +1,27 @@
 import { db } from '@/lib/db';
+import { requireUser, requireFlock } from '@/lib/auth';
+import { checkScanQuota } from '@/lib/plans';
+import { logActivity } from '@/lib/log';
 
 export const dynamic = 'force-dynamic';
 
 /** Save a completed analysis payload against a flock (Analyzer "Save to Flock"). */
 export async function POST(req) {
-  const body = await req.json();
-  if (!body.flockId || !body.payload) return Response.json({ error: 'flockId and payload are required' }, { status: 400 });
+  const { user, res } = await requireUser(req, 'FARMER');
+  if (res) return res;
+  const quotaRes = await checkScanQuota(user);
+  if (quotaRes) return quotaRes;
+
+  const body = await req.json().catch(() => null);
+  if (!body?.flockId || !body?.payload) return Response.json({ error: 'flockId and payload are required' }, { status: 400 });
+  const { flock, res: flockRes } = await requireFlock(user, body.flockId);
+  if (flockRes) return flockRes;
+
   const p = body.payload;
   if (!p.count) return Response.json({ error: 'Nothing to save — no birds detected' }, { status: 400 });
   const row = await db.analysisResult.create({
     data: {
-      flockId: parseInt(body.flockId),
+      flockId: flock.id,
       birdCount: p.count,
       avgWeight: p.avgWeight ?? 0,
       minWeight: p.minWeight ?? 0,
@@ -23,6 +34,10 @@ export async function POST(req) {
       recommendations: JSON.stringify(p.recommendations || []),
       birdDetails: JSON.stringify(p.birds || []),
     },
+  });
+  await logActivity({
+    farmId: flock.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name,
+    action: 'scan.save', detail: `${flock.code} · ${p.count} birds · avg ${p.avgWeight ?? '?'} kg`,
   });
   return Response.json({ ok: true, id: row.id }, { status: 201 });
 }

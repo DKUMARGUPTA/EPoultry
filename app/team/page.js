@@ -4,11 +4,13 @@ import { planOf } from '@/lib/plans';
 import { SectionCard, Empty } from '@/components/charts';
 import { TeamAdd, TeamActions } from '@/components/team-client';
 import { fmtDate } from '@/lib/format';
+import { redirect } from 'next/navigation';
 
 export const dynamic = 'force-dynamic';
 
 export default async function TeamPage() {
   const user = await getSessionUser();
+  if (!user) redirect('/login');
 
   if (!user) {
     return (

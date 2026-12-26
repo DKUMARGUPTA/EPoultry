@@ -6,6 +6,7 @@ import { EggForm, EggDelete } from '@/components/egg-client';
 import { ExportCsv } from '@/components/export-tools';
 import { fmtDate, num, inr } from '@/lib/format';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,6 +14,7 @@ const SIZE_PRICE = { small: 3.4, medium: 4.1, large: 4.6, xl: 5.2 }; // INR per 
 
 export default async function EggsPage() {
   const user = await getSessionUser();
+  if (!user) redirect('/login');
   const farmId = user?.farmId || null;
   const farm = farmId ? await db.farm.findUnique({ where: { id: farmId } }) : null;
 

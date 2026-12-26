@@ -5,10 +5,14 @@ import { fmtDate } from '@/lib/format';
 import { breedName } from '@/lib/growth';
 import { VACCINE_PROGRAMS } from '@/lib/vaccine';
 import { phaseForDay } from '@/lib/feed';
+import { redirect } from 'next/navigation';
+import { getSessionUser } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 export default async function Vaccines() {
+  const user = await getSessionUser();
+  if (!user) redirect('/login');
   const flocks = await db.flock.findMany({
     where: { status: 'ACTIVE' },
     orderBy: { startDate: 'asc' },

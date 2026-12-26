@@ -2,11 +2,15 @@ import { db } from '@/lib/db';
 import { SectionCard, StatusChip } from '@/components/charts';
 import ShedForm, { DeleteShed } from '@/components/shed-forms';
 import { num, flockDayNumber } from '@/lib/format';
+import { redirect } from 'next/navigation';
+import { getSessionUser } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Sheds — TaulCam' };
 
 export default async function Sheds() {
+  const user = await getSessionUser();
+  if (!user) redirect('/login');
   const sheds = await db.shed.findMany({ orderBy: { id: 'asc' }, include: { flocks: { include: { entries: true } } } });
 
   return (

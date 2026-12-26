@@ -1,12 +1,15 @@
 import { db } from '@/lib/db';
-import { requireUser } from '@/lib/auth';
+import { requireUser, scopeWhere } from '@/lib/auth';
 import { checkCreateLimit } from '@/lib/plans';
 import { logActivity } from '@/lib/log';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(req) {
+  const { user, res } = await requireUser(req);
+  if (res) return res;
   const sheds = await db.shed.findMany({
+    where: scopeWhere(user),
     orderBy: { id: 'asc' },
     include: { flocks: { where: { status: 'ACTIVE' } } },
   });

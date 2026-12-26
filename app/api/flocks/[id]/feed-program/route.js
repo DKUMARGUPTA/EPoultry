@@ -1,5 +1,5 @@
 import { db } from '@/lib/db';
-import { requireUser } from '@/lib/auth';
+import { requireUser, requireFlock } from '@/lib/auth';
 import { logActivity } from '@/lib/log';
 import { buildPhasesFromPreset, phasesFromEditor, validatePhases, FEED_PRESETS } from '@/lib/feed';
 
@@ -7,8 +7,12 @@ export const dynamic = 'force-dynamic';
 
 /** GET the flock's current feed program. */
 export async function GET(req, { params }) {
+  const { user, res } = await requireUser(req);
+  if (res) return res;
   const { id } = await params;
-  const phases = await db.feedPhase.findMany({ where: { flockId: parseInt(id) }, orderBy: { startDay: 'asc' } });
+  const { flock, res: flockRes } = await requireFlock(user, id);
+  if (flockRes) return flockRes;
+  const phases = await db.feedPhase.findMany({ where: { flockId: flock.id }, orderBy: { startDay: 'asc' } });
   return Response.json(phases);
 }
 
@@ -20,9 +24,8 @@ export async function POST(req, { params }) {
   const { user, res } = await requireUser(req, 'FARMER');
   if (res) return res;
   const { id } = await params;
-  const flockId = parseInt(id);
-  const flock = await db.flock.findUnique({ where: { id: flockId } });
-  if (!flock) return Response.json({ error: 'Flock not found' }, { status: 404 });
+  const { flock, res: flockRes } = await requireFlock(user, id);
+  if (flockRes) return flockRes;
 
   const body = await req.json().catch(() => ({}));
   let phases = null;
@@ -38,10 +41,10 @@ export async function POST(req, { params }) {
   const err = validatePhases(phases);
   if (err) return Response.json({ error: err }, { status: 400 });
 
-  await db.feedPhase.deleteMany({ where: { flockId } });
+  await db.feedPhase.deleteMany({ where: { flockId: flock.id } });
   await db.feedPhase.createMany({
     data: phases.map((ph) => ({
-      flockId,
+      flockId: flock.id,
       feedType: ph.feedType,
       name: ph.name || null,
       startDay: ph.startDay,
@@ -50,8 +53,8 @@ export async function POST(req, { params }) {
     })),
   });
 
-  const saved = await db.feedPhase.findMany({ where: { flockId }, orderBy: { startDay: 'asc' } });
+  const saved = await db.feedPhase.findMany({ where: { flockId: flock.id }, orderBy: { startDay: 'asc' } });
   const label = saved.map((p) => `${p.feedType} d${p.startDay}–${p.endDay ?? 'sale'}`).join(', ');
-  await logActivity({ farmId: user.farmId, userId: user.id, actor: user.name, action: 'feed.program', detail: `${flock.code} · ${label}` });
+  await logActivity({ farmId: flock.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name, action: 'feed.program', detail: `${flock.code} · ${label}` });
   return Response.json({ phases: saved, presets: FEED_PRESETS.map((p) => p.id) });
 }

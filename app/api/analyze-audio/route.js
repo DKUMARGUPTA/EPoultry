@@ -15,6 +15,8 @@ export const maxDuration = 30;
 export async function POST(req) {
   const { user, res } = await requireUser(req, 'FARMER');
   if (res) return res;
+  const rl = rateLimit(`scan:${user.farmId || user.id}`, LIMITS.scan.limit, LIMITS.scan.windowMs);
+  if (!rl.allowed) return tooManyRequests(rl, 'AI scan rate limit reached — please wait a moment.');
 
   if (user.farmId && !featureEnabled(user.plan, 'audioAI')) {
     return Response.json({ error: 'Audio Health Scan is a Pro feature — upgrade your plan to use sound-based monitoring.', upgradeRequired: true }, { status: 402 });

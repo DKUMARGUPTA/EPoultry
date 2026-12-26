@@ -1,10 +1,14 @@
 import { db } from '@/lib/db';
 import AnalyzerClient from '@/components/analyzer-client';
 import { flockDayNumber } from '@/lib/format';
+import { redirect } from 'next/navigation';
+import { getSessionUser } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AnalyzerPage({ searchParams }) {
+  const user = await getSessionUser();
+  if (!user) redirect('/login');
   const sp = await searchParams;
   const flocks = await db.flock.findMany({ where: { status: 'ACTIVE' }, orderBy: { createdAt: 'desc' } });
 

@@ -6,6 +6,7 @@ import { LineChart } from '@/components/charts';
 import ReportPicker from '@/components/report-picker';
 import { ShareWhatsApp, PrintButton } from '@/components/export-tools';
 import { num, fmtDate, flockDayNumber, kg } from '@/lib/format';
+import { redirect } from 'next/navigation';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,6 +39,7 @@ export default async function Reports({ searchParams }) {
   }
 
   const user = await getSessionUser();
+  if (!user) redirect('/login');
   const farmName = user?.farm?.name || 'TaulCam Farm';
 
   const entriesAsc = flock.entries;

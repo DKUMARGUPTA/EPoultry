@@ -11,6 +11,8 @@ export const dynamic = 'force-dynamic';
 export async function POST(req) {
   const { user, res } = await requireUser(req, 'FARMER');
   if (res) return res;
+  const rl = rateLimit(`scan:${user.farmId || user.id}`, LIMITS.scan.limit, LIMITS.scan.windowMs);
+  if (!rl.allowed) return tooManyRequests(rl, 'AI scan rate limit reached — please wait a moment.');
 
   if (user.farmId && !featureEnabled(user.plan, 'breedAI')) {
     return Response.json({ error: 'Breed suggestion is a Pro feature.', upgradeRequired: true }, { status: 402 });

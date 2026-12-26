@@ -1,5 +1,5 @@
 import { db } from '@/lib/db';
-import { requireUser } from '@/lib/auth';
+import { requireUser, canAccessFarm, notFoundRes } from '@/lib/auth';
 import { logActivity } from '@/lib/log';
 
 export const dynamic = 'force-dynamic';
@@ -12,7 +12,8 @@ export async function PATCH(req, { params }) {
   const body = await req.json();
 
   const current = await db.vaccineTask.findUnique({ where: { id: parseInt(id) }, include: { flock: true } });
-  if (!current) return Response.json({ error: 'Task not found' }, { status: 404 });
+  if (!current) return notFoundRes('Task');
+  if (!canAccessFarm(user, current.flock.farmId)) return notFoundRes('Task');
 
   const data = {};
   if (body.status !== undefined) {
@@ -37,7 +38,7 @@ export async function PATCH(req, { params }) {
 
   const task = await db.vaccineTask.update({ where: { id: parseInt(id) }, data });
   await logActivity({
-    farmId: user.farmId, userId: user.id, actor: user.name,
+    farmId: current.flock.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name,
     action: 'vaccine.status',
     detail: `${current.flock.code} · ${task.vaccine} → ${body.status || 'edited'}`,
   });
@@ -48,7 +49,10 @@ export async function DELETE(req, { params }) {
   const { user, res } = await requireUser(req, 'FARMER');
   if (res) return res;
   const { id } = await params;
+  const current = await db.vaccineTask.findUnique({ where: { id: parseInt(id) }, include: { flock: true } });
+  if (!current) return notFoundRes('Task');
+  if (!canAccessFarm(user, current.flock.farmId)) return notFoundRes('Task');
   const task = await db.vaccineTask.delete({ where: { id: parseInt(id) } });
-  await logActivity({ farmId: user.farmId, userId: user.id, actor: user.name, action: 'vaccine.delete', detail: `${task.vaccine} (day ${task.dayNumber}) removed` });
+  await logActivity({ farmId: current.flock.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name, action: 'vaccine.delete', detail: `${task.vaccine} (day ${task.dayNumber}) removed` });
   return Response.json({ ok: true });
 }

@@ -3,6 +3,7 @@ import { getExpectedWeight } from '@/lib/growth';
 import { builtinAnalyze, buildRecommendations, normalizeExternal, runExternal } from '@/lib/engine';
 import { requireUser } from '@/lib/auth';
 import { checkScanQuota } from '@/lib/plans';
+import { rateLimit, tooManyRequests, LIMITS } from '@/lib/rate-limit';
 import { logActivity } from '@/lib/log';
 
 export const dynamic = 'force-dynamic';
@@ -17,6 +18,8 @@ export const maxDuration = 30;
 export async function POST(req) {
   const { user, res } = await requireUser(req, 'FARMER');
   if (res) return res;
+  const rl = rateLimit(`scan:${user.farmId || user.id}`, LIMITS.scan.limit, LIMITS.scan.windowMs);
+  if (!rl.allowed) return tooManyRequests(rl, 'AI scan rate limit reached — please wait a moment.');
   const quotaRes = await checkScanQuota(user);
   if (quotaRes) return quotaRes;
 

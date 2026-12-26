@@ -2,12 +2,14 @@ import { db } from '@/lib/db';
 import { getSessionUser } from '@/lib/auth';
 import FcrClient from '@/components/fcr-client';
 import { flockDayNumber } from '@/lib/format';
+import { redirect } from 'next/navigation';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'FCR & Cost Calculator — TaulCam' };
 
 export default async function FcrPage() {
   const user = await getSessionUser();
+  if (!user) redirect('/login');
   const flocks = await db.flock.findMany({
     where: user?.farmId ? { farmId: user.farmId } : {},
     orderBy: { createdAt: 'desc' },

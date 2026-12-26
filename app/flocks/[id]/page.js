@@ -12,6 +12,8 @@ import { FeedProgramEditor } from '@/components/feed-program';
 import { VaccineProgramBar, AddVaccineForm, VaccineRowActions } from '@/components/vaccine-program';
 import { ExportCsv } from '@/components/export-tools';
 import { num, kg, pct, fmtDate, flockDayNumber } from '@/lib/format';
+import { redirect } from 'next/navigation';
+import { getSessionUser } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,6 +40,8 @@ function ActionRow({ a }) {
 }
 
 export default async function FlockDetail({ params }) {
+  const user = await getSessionUser();
+  if (!user) redirect('/login');
   const { id } = await params;
   const flock = await db.flock.findUnique({
     where: { id: parseInt(id) },

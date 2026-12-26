@@ -7,7 +7,7 @@ import { getExpectedWeight, breedName } from '@/lib/growth';
 import { phaseForDay } from '@/lib/feed';
 import { LineChart, BarChart, SectionCard, RiskChip, Empty, Gauge } from '@/components/charts';
 import { num, fmtDate, timeAgo } from '@/lib/format';
-import { IcPlus, IcCamera, IcEgg, IcHealth, IcMicro } from '@/components/icons';
+import { IcPlus, IcCamera, IcEgg, IcHealth, IcMicro, IcBird } from '@/components/icons';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +15,8 @@ const GRADE_COLOR = { Excellent: '#137333', Good: '#1a73e8', Watch: '#e37400', A
 
 export default async function Dashboard() {
   const user = await getSessionUser();
+  // Anonymous visitors get the public landing — no farm data is queried or shown.
+  if (!user) return <Landing />;
   const farmScope = user?.farmId ? { farmId: user.farmId } : {};
 
   const [flocks, analyses, vaccineTasks, recentEntries, fecalScans, audioScans, eggRecords, activities] = await Promise.all([
@@ -245,4 +247,53 @@ export default async function Dashboard() {
 
 function flockScopeFor(scope) {
   return Object.keys(scope).length ? { flock: scope } : {};
+}
+
+// ---------------------------------------------------------------------------
+// Public landing — rendered only for signed-out visitors. No farm data queried.
+// ---------------------------------------------------------------------------
+function Landing() {
+  const features = [
+    { icon: <IcCamera />, title: 'AI Weight Scan', text: 'Point the camera at the flock — bird detection, average weight, uniformity and CV% against Cobb 430Y / Ross 308 growth standards.' },
+    { icon: <IcHealth />, title: 'Poop Scan', text: 'Photo screening for coccidiosis, salmonella and Newcastle signs, with severity and next-step advice.' },
+    { icon: <IcMicro />, title: 'Audio Health', text: 'A 20-second recording flags respiratory stress before mortality becomes visible.' },
+    { icon: <IcEgg />, title: 'Running Batch Playbook', text: "Today's targets, feed-phase changeovers, vaccination due-lists, deviation alerts and weather advisories — per flock, in one view." },
+    { icon: <IcPlus />, title: 'FCR & Cost Analytics', text: 'Feed conversion, cost per kg live weight and batch P&L — flexible to your own feed phases and practices.' },
+    { icon: <IcBird />, title: 'Multi-tenant SaaS', text: 'Farm admin + workers with role-based access, full audit trail, PDF reports and team management.' },
+  ];
+  return (
+    <div>
+      <div className="card" style={{ padding: '38px 30px', textAlign: 'center', background: 'linear-gradient(135deg, var(--primary-soft), #fff 60%)' }}>
+        <span style={{ display: 'inline-flex', width: 64, height: 64, borderRadius: 20, background: 'var(--primary)', color: '#fff', alignItems: 'center', justifyContent: 'center' }}><IcBird /></span>
+        <h1 style={{ fontSize: 30, fontWeight: 800, marginTop: 16, letterSpacing: -0.5 }}>Run every batch on data, not guesswork</h1>
+        <p className="muted" style={{ maxWidth: 640, margin: '10px auto 0', fontSize: 15 }}>
+          EPoultry turns a phone into your flock's control room — AI weight scans, disease screening, daily playbooks,
+          weather advisories and cost analytics, built for how poultry farmers actually work.
+        </p>
+        <div className="row no-print" style={{ justifyContent: 'center', marginTop: 20 }}>
+          <Link className="btn b-blue" href="/register">Create your free farm</Link>
+          <Link className="btn b-grey" href="/login">Sign in</Link>
+          <Link className="btn b-teal sm" href="/pricing">See plans</Link>
+        </div>
+        <div className="muted" style={{ fontSize: 12, marginTop: 12 }}>Everything is free during beta · no credit card needed</div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))', gap: 12, marginTop: 16 }}>
+        {features.map((f) => (
+          <div key={f.title} className="card" style={{ padding: 18 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span style={{ display: 'inline-flex', width: 38, height: 38, borderRadius: 12, background: 'var(--primary-soft)', color: 'var(--primary)', alignItems: 'center', justifyContent: 'center' }}>{f.icon}</span>
+              <b style={{ fontSize: 14.5 }}>{f.title}</b>
+            </div>
+            <p className="muted" style={{ fontSize: 12.5, marginTop: 8, lineHeight: 1.55 }}>{f.text}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="note" style={{ marginTop: 16 }}>
+        <b>Try the demo:</b> sign in with <code>farmer@taulcam.app</code> / <code>demo123</code> for a fully populated demo farm,
+        or <code>super@taulcam.app</code> / <code>super123</code> for the platform console.
+      </div>
+    </div>
+  );
 }

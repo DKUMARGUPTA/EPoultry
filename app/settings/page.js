@@ -1,5 +1,7 @@
 import { db } from '@/lib/db';
 import SettingsClient from '@/components/settings-client';
+import { redirect } from 'next/navigation';
+import { getSessionUser } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,6 +16,8 @@ const DATASETS = [
 ];
 
 export default async function Settings() {
+  const user = await getSessionUser();
+  if (!user) redirect('/login');
   const rows = await db.appSetting.findMany();
   const initial = Object.fromEntries(rows.map((x) => [x.key, x.value]));
 

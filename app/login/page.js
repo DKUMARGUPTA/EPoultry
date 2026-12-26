@@ -12,8 +12,13 @@ export default function LoginPage() {
   const [err, setErr] = useState('');
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
+  // Where to go after sign-in — middleware sets ?next= when bouncing from an app page.
+  const nextPath = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').get('next');
+  const safeNext = nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/';
+
   useEffect(() => {
-    fetch('/api/auth/me').then((r) => { if (r.ok) router.replace('/'); }).catch(() => {});
+    fetch('/api/auth/me').then((r) => { if (r.ok) router.replace(safeNext); }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
   async function submit(e) {
@@ -23,7 +28,7 @@ export default function LoginPage() {
     const data = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) return setErr(data.error || 'Login failed');
-    router.replace('/');
+    router.replace(safeNext);
     router.refresh();
   }
 

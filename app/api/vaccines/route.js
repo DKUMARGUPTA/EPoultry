@@ -1,5 +1,5 @@
 import { db } from '@/lib/db';
-import { requireUser } from '@/lib/auth';
+import { requireUser, requireFlock } from '@/lib/auth';
 import { logActivity } from '@/lib/log';
 
 export const dynamic = 'force-dynamic';
@@ -16,8 +16,8 @@ export async function POST(req) {
   }
   if (!body.vaccine?.trim()) return Response.json({ error: 'Vaccine name is required' }, { status: 400 });
 
-  const flock = await db.flock.findUnique({ where: { id: flockId } });
-  if (!flock) return Response.json({ error: 'Flock not found' }, { status: 404 });
+  const { flock, res: flockRes } = await requireFlock(user, flockId);
+  if (flockRes) return flockRes;
 
   const task = await db.vaccineTask.create({
     data: {
@@ -33,6 +33,6 @@ export async function POST(req) {
   if (flock.vaccinationMode === 'TEMPLATE' || flock.vaccinationMode === 'NONE') {
     await db.flock.update({ where: { id: flockId }, data: { vaccinationMode: 'CUSTOM' } });
   }
-  await logActivity({ farmId: user.farmId, userId: user.id, actor: user.name, action: 'vaccine.add', detail: `${flock.code} · day ${dayNumber} ${task.vaccine}` });
+  await logActivity({ farmId: flock.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name, action: 'vaccine.add', detail: `${flock.code} · day ${dayNumber} ${task.vaccine}` });
   return Response.json(task, { status: 201 });
 }

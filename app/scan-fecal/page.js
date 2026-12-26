@@ -4,11 +4,13 @@ import { SectionCard, Empty } from '@/components/charts';
 import FecalClient from '@/components/fecal-client';
 import { fmtDate } from '@/lib/format';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 
 export const dynamic = 'force-dynamic';
 
 export default async function ScanFecalPage() {
   const user = await getSessionUser();
+  if (!user) redirect('/login');
   const flockWhere = user?.farmId ? { farmId: user.farmId, status: 'ACTIVE' } : { status: 'ACTIVE' };
   const scanWhere = user?.farmId ? { farmId: user.farmId } : {};
 
