@@ -4,9 +4,10 @@ import { logActivity } from '@/lib/log';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(req) {
+  const { user, res } = await requireUser(req, 'FARMER');
+  if (res) return res;
   const rows = await db.appSetting.findMany();
-  await logActivity({ farmId: user.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name, action: 'settings.update', detail: Object.keys(body).join(', ') });
   return Response.json(Object.fromEntries(rows.map((x) => [x.key, x.value])));
 }
 

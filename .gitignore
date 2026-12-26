@@ -21,3 +21,9 @@ npm-debug.log*
 .DS_Store
 *.pem
 .vercel
+
+# AI engine — model weights are large (137 MB), download instead of committing
+# yolov8x.pt: https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8x.pt
+# best.pt (chicken-trained): https://huggingface.co/IceKhoffi/chicken-object-detection-yolov11s
+engine-service/*.pt
+engine-service/__pycache__

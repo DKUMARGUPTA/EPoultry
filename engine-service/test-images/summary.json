@@ -1,0 +1,62 @@
+[
+ {
+  "name": "flock_00.jpg",
+  "count": 2,
+  "avg_conf": 0.6655,
+  "avg_wt": 1.255
+ },
+ {
+  "name": "flock_01.jpg",
+  "count": 0,
+  "avg_conf": 0,
+  "avg_wt": 0
+ },
+ {
+  "name": "flock_02.jpg",
+  "count": 0,
+  "avg_conf": 0,
+  "avg_wt": 0
+ },
+ {
+  "name": "flock_03.jpg",
+  "count": 2,
+  "avg_conf": 0.61,
+  "avg_wt": 1.25
+ },
+ {
+  "name": "flock_04.jpg",
+  "count": 0,
+  "avg_conf": 0,
+  "avg_wt": 0
+ },
+ {
+  "name": "flock_05.jpg",
+  "count": 0,
+  "avg_conf": 0,
+  "avg_wt": 0
+ },
+ {
+  "name": "flock_06.jpg",
+  "count": 5,
+  "avg_conf": 0.4742,
+  "avg_wt": 1.426
+ },
+ {
+  "name": "flock_07.jpg",
+  "count": 1,
+  "avg_conf": 0.618,
+  "avg_wt": 1.25
+ },
+ {
+  "name": "flock_08.jpg",
+  "count": 0,
+  "avg_conf": 0,
+  "avg_wt": 0
+ },
+ {
+  "name": "flock_09.jpg",
+  "count": 0,
+  "avg_conf": 0,
+  "avg_wt": 0
+ }
+]

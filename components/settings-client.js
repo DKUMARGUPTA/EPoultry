@@ -88,6 +88,15 @@ export default function SettingsClient({ initial }) {
             <input value={form.aiAudioEndpoint} onChange={set('aiAudioEndpoint')} placeholder="https://your-vps:8000/api/v1/score-audio" />
           </div>
         </div>
+        <div className="note mt8" style={{ fontSize: 11.5 }}>
+          <b>Bundled engine (zero setup):</b> this repo ships <code className="inline">engine-service/</code> — a FastAPI + Ultralytics
+          YOLO service that already speaks the contract below. Run it, then paste <code className="inline">http://127.0.0.1:8001/analyze</code> above
+          and switch the provider to <i>Custom external endpoint</i>:
+          <pre className="mono" style={{ margin: '6px 0', whiteSpace: 'pre-wrap' }}>{`pip install ultralytics fastapi uvicorn
+cd engine-service && uvicorn server:app --host 127.0.0.1 --port 8001`}</pre>
+          It auto-detects a chicken-trained <code className="inline">best.pt</code> placed next to <code className="inline">server.py</code>;
+          otherwise it falls back to COCO yolov8x (bird class). On a VPS run the same service and use its public URL.
+        </div>
         <div className="row mt12">
           <button className="btn b-blue" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save Settings'}</button>
           <button className="btn b-ghost" onClick={test} disabled={!form.aiEndpoint}>Test Connection</button>

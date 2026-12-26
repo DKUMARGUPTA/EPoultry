@@ -54,7 +54,11 @@ export default async function FlockDetail({ params }) {
   const now = Date.now();
   const overdue = (v) => v.status === 'PENDING' && new Date(v.dueDate).getTime() < now;
   const vaccineDone = flock.vaccines.filter((v) => v.status === 'DONE').length;
-  const welfare = computeWelfareScore({ flock, entries: flock.entries, vaccines: flock.vaccines });
+  const [fecalScans, audioScans] = await Promise.all([
+    db.diseaseScan.findMany({ where: { flockId: flock.id }, orderBy: { createdAt: 'desc' }, take: 5 }),
+    db.audioScan.findMany({ where: { flockId: flock.id }, orderBy: { createdAt: 'desc' }, take: 5 }),
+  ]);
+  const welfare = computeWelfareScore({ flock, entries: flock.entries, vaccines: flock.vaccines, scans: fecalScans, audio: audioScans });
 
   // Count verification: latest photo-scan count vs recorded alive birds
   const countCheck = a0 && a0.birdCount > 0

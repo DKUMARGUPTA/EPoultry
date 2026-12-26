@@ -37,9 +37,16 @@ export default async function Dashboard() {
   const dueSoon = vaccineTasks.filter((v) => v.status === 'PENDING' && new Date(v.dueDate).getTime() - now.getTime() <= 7 * 86400000);
   const lastUniformity = analyses.find((a) => a.uniformity > 0);
 
-  // Welfare scores per active flock
+  // Welfare scores per active flock (now includes AI health alert penalties)
+  const flockScoped = (arr, f) => arr.filter((s) => s.flockId === f.id || s.flockId == null);
   const welfare = active
-    .map((f) => ({ flock: f, w: computeWelfareScore({ flock: f, entries: f.entries, vaccines: f.vaccines }) }))
+    .map((f) => ({
+      flock: f,
+      w: computeWelfareScore({
+        flock: f, entries: f.entries, vaccines: f.vaccines,
+        scans: flockScoped(fecalScans, f), audio: flockScoped(audioScans, f),
+      }),
+    }))
     .filter((x) => x.w);
 
   // Health alerts (High severity / High audio in last 7 days)

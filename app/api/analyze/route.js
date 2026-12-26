@@ -102,6 +102,7 @@ export async function POST(req) {
         },
       });
       payload.saved = true;
+      const flock = await db.flock.findUnique({ where: { id: parseInt(params.flockId) }, select: { code: true } });
       await logActivity({ farmId: user.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name, action: 'scan.weight', detail: `${flock?.code || 'flock #' + params.flockId} · ${payload.count} birds · avg ${payload.avgWeight} kg` });
     } catch (e) {
       payload.saved = false;
