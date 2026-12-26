@@ -3,6 +3,8 @@
 set -u
 # --- anchor everything to the project root (node needs node_modules here) ---
 cd "$(dirname "$0")/.." || exit 1
+# Explicit absolute DATABASE_URL for node -e audit check (see security-smoke.sh)
+export DATABASE_URL="file:$PWD/prisma/dev.db"
 
 BASE="http://localhost:3000"
 PASS=0; FAIL=0

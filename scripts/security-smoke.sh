@@ -2,6 +2,9 @@
 # EPoultry enterprise security smoke test — run against localhost:3000 dev server.
 set -u
 BASE="http://localhost:3000"
+# Explicit absolute DATABASE_URL for the node -e clean-up step (PrismaClient's
+# relative-path resolution differs between contexts — see deploy notes).
+export DATABASE_URL="file:$(cd "$(dirname "$0")/.." && pwd)/prisma/dev.db"
 PASS=0; FAIL=0
 ok(){ PASS=$((PASS+1)); echo "  PASS  $1"; }
 bad(){ FAIL=$((FAIL+1)); echo "  FAIL  $1  (got: $2, want: $3)"; }

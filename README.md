@@ -63,6 +63,10 @@ Configure the external engine in Settings (admin) — endpoint, provider, timeou
 
 ## Deployment notes
 
+- **DATABASE_URL must be absolute for local SQLite.** The Prisma CLI and the client library resolve relative `file:` URLs against different directories, which silently splits your data across two files. Copy `.env.example`.
+- The app builds with `output: 'standalone'` (see `next.config.js`): `next build` emits `.next/standalone/` with a traced, minimal `node_modules` — this is what cloud/container deploys should run (`node server.js`, with `.next/static` and `public/` copied alongside).
+- Prisma generator targets `["native", "debian-openssl-3.0.x"]` — the Debian engine ships inside `node_modules/.prisma/client` for Debian 12-style runtimes.
 - Dev DB lives at `prisma/dev.db` (gitignored). For production switch `datasource db` to Postgres (schema included) and set the connection string via env.
 - The rate limiter is per-process; run a single app instance or back it with Redis when scaling horizontally.
 - Back up `prisma/dev.db` (or your Postgres volume) on a schedule; the audit log makes exports reconcilable.
+- Live demo: the SQLite database boots from `prisma/seed-data/` on first start; `$DATA_DIR` contents are per-instance and temporary on ephemeral hosts.
