@@ -25,6 +25,7 @@ model Farm {
   eggRecords    EggRecord[]
   diseaseScans  DiseaseScan[]
   audioScans    AudioScan[]
+  settings      AppSetting[]
 }
 
 model User {
@@ -47,6 +48,9 @@ model Session {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
   createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 // ---------------- Operations (tenant-scoped via farmId) ----------------
@@ -102,6 +106,9 @@ model DailyEntry {
   tempC     Float?
   notes     String?
   createdAt DateTime @default(now())
+
+  @@index([flockId, date])
+  @@index([date])
 }
 
 model AnalysisResult {
@@ -120,6 +127,8 @@ model AnalysisResult {
   recommendations String? // JSON array
   birdDetails     String? // JSON array of per-bird weights
   createdAt       DateTime @default(now())
+
+  @@index([flockId, createdAt])
 }
 
 model VaccineTask {
@@ -150,9 +159,18 @@ model FeedPhase {
   note     String?
 }
 
+// Settings are farm-scoped (audit C2 fix): farmId = null means a PLATFORM key
+// (AI engine endpoints — SUPER_ADMIN-only writes, see lib/settings.js);
+// farmId set means a per-farm key (e.g. farm location for Weather Advisor).
 model AppSetting {
-  key   String @id
-  value String
+  id     Int    @id @default(autoincrement())
+  farmId Int?
+  farm   Farm?  @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  key    String
+  value  String
+
+  @@unique([farmId, key])
+  @@index([farmId])
 }
 
 // ---------------- AI modules ----------------
@@ -221,4 +239,6 @@ model ActivityLog {
   action    String // e.g. flock.create, entry.add, scan.fecal
   detail    String?
   createdAt DateTime @default(now())
+
+  @@index([farmId, createdAt])
 }

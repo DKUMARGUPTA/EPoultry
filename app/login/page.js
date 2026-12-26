@@ -36,6 +36,12 @@ export default function LoginPage() {
     setForm({ email, password });
   }
 
+  // Audit C5 fix: demo credentials are no longer hard-coded into the UI.
+  // Hosted-demo deployments can opt in via NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS=1,
+  // and even then only non-privileged demo roles are shown — never the super
+  // admin account.
+  const SHOW_DEMO = process.env.NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS === '1';
+
   return (
     <div style={{ maxWidth: 430, margin: '30px auto 0' }}>
       <div className="card" style={{ padding: 26 }}>
@@ -63,26 +69,25 @@ export default function LoginPage() {
         </p>
       </div>
 
-      <div className="card" style={{ padding: 16 }}>
-        <h3>Demo Accounts (click to fill)</h3>
-        <div className="tblwrap">
-          <table className="tbl">
-            <thead><tr><th>Role</th><th>Email</th><th>Password</th></tr></thead>
-            <tbody>
-              <tr style={{ cursor: 'pointer' }} onClick={() => fill('super@taulcam.app', 'super123')}>
-                <td><span className="chip purple">Super Admin</span></td><td>super@taulcam.app</td><td>super123</td>
-              </tr>
-              <tr style={{ cursor: 'pointer' }} onClick={() => fill('farmer@taulcam.app', 'demo123')}>
-                <td><span className="chip blue">Farm Admin</span></td><td>farmer@taulcam.app</td><td>demo123</td>
-              </tr>
-              <tr style={{ cursor: 'pointer' }} onClick={() => fill('worker@taulcam.app', 'worker123')}>
-                <td><span className="chip grey">Farmer (worker)</span></td><td>worker@taulcam.app</td><td>worker123</td>
-              </tr>
-            </tbody>
-          </table>
+      {SHOW_DEMO && (
+        <div className="card" style={{ padding: 16 }}>
+          <h3>Demo accounts (click to fill)</h3>
+          <div className="tblwrap">
+            <table className="tbl">
+              <thead><tr><th>Role</th><th>Email</th><th>Password</th></tr></thead>
+              <tbody>
+                <tr style={{ cursor: 'pointer' }} onClick={() => fill('farmer@taulcam.app', 'demo123')}>
+                  <td><span className="chip blue">Farm Admin</span></td><td>farmer@taulcam.app</td><td>demo123</td>
+                </tr>
+                <tr style={{ cursor: 'pointer' }} onClick={() => fill('worker@taulcam.app', 'worker123')}>
+                  <td><span className="chip grey">Farmer (worker)</span></td><td>worker@taulcam.app</td><td>worker123</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="muted mt8">Throwaway demo data on the hosted demo site only. Platform console access is never shared here.</p>
         </div>
-        <p className="muted mt8">Farm Admin has the full demo farm (PRO plan). Super Admin opens the platform console.</p>
-      </div>
+      )}
     </div>
   );
 }

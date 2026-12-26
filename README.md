@@ -17,15 +17,18 @@ npm run setup      # prisma generate + db push + demo seed
 npm run dev        # http://localhost:3000
 ```
 
-### Demo accounts (seeded)
+### Demo accounts (local dev / hosted demo only)
 
-| Role | Email | Password |
-| --- | --- | --- |
-| Super Admin | super@taulcam.app | super123 |
-| Farm Admin | farmer@taulcam.app | demo123 |
-| Farmer (worker) | worker@taulcam.app | worker123 |
+Seeding is environment-driven (audit C5 — no fixed credentials ship in the UI or seed for production):
 
-> **Demo credentials are for local evaluation only.** Reset them before any real deployment, and change the password policy defaults if your compliance regime requires more than 8 chars + letters + digits.
+| Variable | Meaning |
+| --- | --- |
+| `SEED_DEMO=1` | Seed the demo farm + demo accounts (`farmer@taulcam.app / demo123`, `worker@taulcam.app / worker123`) — local dev default is ON; production default is OFF |
+| `SUPER_ADMIN_EMAIL` | Super admin login email (default `super@taulcam.app`) |
+| `SUPER_ADMIN_PASSWORD` | Super admin password — in production, if unset, a strong random password is generated and printed ONCE to the server console |
+| `NEXT_PUBLIC_SHOW_DEMO_CREDENTIALS=1` | Hosted-demo deployments may show non-privileged demo sign-ins on the login page; the platform console account is never shown |
+
+`FORCE_SEED=1` allows an explicit production reset (super admin only, no demo accounts). Production seeds without one of these flags are refused.
 
 ## Security model (enterprise)
 
@@ -36,7 +39,8 @@ npm run dev        # http://localhost:3000
 | Tenancy | Every flock/shed/entry/vaccine/egg/analysis read & write passes a farm-ownership guard (`lib/auth.js`: `requireFlock` / `requireShed` / `requireEgg` / `canAccessFarm`); foreign IDs return an opaque 404 (no existence leak) |
 | Authorization | 3-tier roles: `FARMER` (day-2 operations) → `FARM_ADMIN` (team, plans, settings, deletes) → `SUPER_ADMIN` (platform console, all farms) |
 | Rate limits | login 8/5min per IP+email (+ wider per-IP net), register 4/30min per IP, AI scans 30/min per farm |
-| SSRF | External-engine tester blocks cloud-metadata/link-local targets and is admin-only |
+| SSRF | AI endpoint values are validated at SAVE time (`lib/settings.js`: http(s) only, cloud-metadata/link-local blocked) and platform AI keys are `SUPER_ADMIN`-only; the connection tester shares the same policy and is admin-only |
+| Settings | `AppSetting` rows are farm-scoped or platform-global (`farmId`); farm admins can only write farm keys (e.g. location), never AI endpoints |
 | Headers | `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` (camera/mic self for the scan modules), `X-Powered-By` disabled |
 | Audit | `ActivityLog` records auth, CRUD, scans, plan changes with actor, farm and detail |
 | Pages | Edge middleware gates app pages on session-cookie presence; every server component re-checks with `getSessionUser()` and redirects anonymous users to `/login` |
@@ -59,7 +63,7 @@ Open-Meteo current + 7-day forecast per flock location → age-aware THI heat-st
 - `POST /api/analyze-breed` — breed auto-detect
 - `GET /api/health` — liveness/readiness probe (DB check, version)
 
-Configure the external engine in Settings (admin) — endpoint, provider, timeout; the built-in engines always remain as graceful fallback.
+Configure the external engine in Settings (platform administrator only) — endpoint, provider, timeout; the built-in engines always remain as graceful fallback.
 
 ## Deployment notes
 

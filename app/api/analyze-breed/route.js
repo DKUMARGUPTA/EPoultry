@@ -1,6 +1,7 @@
 import { requireUser } from '@/lib/auth';
 import { featureEnabled } from '@/lib/plans';
 import { suggestBreed } from '@/lib/breed';
+import { rateLimit, tooManyRequests, LIMITS } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 

@@ -291,8 +291,7 @@ function Landing() {
       </div>
 
       <div className="note" style={{ marginTop: 16 }}>
-        <b>Try the demo:</b> sign in with <code>farmer@taulcam.app</code> / <code>demo123</code> for a fully populated demo farm,
-        or <code>super@taulcam.app</code> / <code>super123</code> for the platform console.
+        <b>Try the demo:</b> hosted demo sites may provide demo sign-ins on the login page — platform console access is never shared publicly.
       </div>
     </div>
   );

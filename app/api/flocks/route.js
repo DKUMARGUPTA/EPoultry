@@ -1,7 +1,8 @@
 import { db } from '@/lib/db';
+import crypto from 'crypto';
 import { VACCINE_PROGRAMS } from '@/lib/vaccine';
 import { buildPhasesFromPreset } from '@/lib/feed';
-import { requireUser, scopeWhere } from '@/lib/auth';
+import { requireUser, requireShed, scopeWhere } from '@/lib/auth';
 import { checkCreateLimit } from '@/lib/plans';
 import { logActivity } from '@/lib/log';
 
@@ -31,8 +32,27 @@ export async function POST(req) {
   const start = new Date(body.startDate);
   if (isNaN(start.getTime())) return Response.json({ error: 'Invalid start date' }, { status: 400 });
 
-  const count = await db.flock.count();
-  const code = `FLC-${new Date().getFullYear()}-${String(count + 1).padStart(3, '0')}`;
+  // Audit C3 fix: a supplied shedId must belong to the caller's farm.
+  let shedId = null;
+  if (body.shedId) {
+    const { shed, res: shedRes } = await requireShed(user, body.shedId);
+    if (shedRes) return shedRes;
+    shedId = shed.id;
+  }
+
+  // Audit H4 fix: count()+1 collides after deletions / concurrent creates.
+  // Collision-proof code: FLC-<year>-<5 unambiguous random chars>, with a
+  // unique-constraint retry as belt and braces.
+  const year = new Date().getFullYear();
+  const randSuffix = () => {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no I/1/O/0
+    let s = '';
+    const bytes = crypto.randomBytes(5);
+    for (let i = 0; i < 5; i++) s += alphabet[bytes[i] % alphabet.length];
+    return s;
+  };
+  const makeCode = () => `FLC-${year}-${randSuffix()}`;
+  let code = makeCode();
 
   // Farmer-practice options (every farm runs batches differently)
   const vaccinationMode = ['TEMPLATE', 'CUSTOM', 'NONE'].includes(body.vaccinationMode) ? body.vaccinationMode : 'TEMPLATE';
@@ -56,24 +76,33 @@ export async function POST(req) {
               })),
         };
 
-  const flock = await db.flock.create({
-    data: {
-      code,
-      farmId: user.farmId ?? null,
-      breed: body.breed,
-      shedId: body.shedId ? parseInt(body.shedId) : null,
-      startDate: start,
-      chickCount: parseInt(body.chickCount),
-      chickCost: parseFloat(body.chickCost) || 0,
-      notes: body.notes?.trim() || null,
-      vaccinationMode,
-      vaccines: vaccineCreate,
-      feedPhases: {
-        create: phases.map((ph) => ({ feedType: ph.feedType, name: ph.name || null, startDay: ph.startDay, endDay: ph.endDay, note: ph.note || null })),
-      },
-    },
-    include: { shed: true, vaccines: true, feedPhases: true },
-  });
+  let flock;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      flock = await db.flock.create({
+        data: {
+          code,
+          farmId: user.farmId ?? null,
+          breed: body.breed,
+          shedId,
+          startDate: start,
+          chickCount: parseInt(body.chickCount),
+          chickCost: parseFloat(body.chickCost) || 0,
+          notes: body.notes?.trim() || null,
+          vaccinationMode,
+          vaccines: vaccineCreate,
+          feedPhases: {
+            create: phases.map((ph) => ({ feedType: ph.feedType, name: ph.name || null, startDay: ph.startDay, endDay: ph.endDay, note: ph.note || null })),
+          },
+        },
+        include: { shed: true, vaccines: true, feedPhases: true },
+      });
+      break;
+    } catch (e) {
+      if (e?.code === 'P2002' && attempt < 3) { code = makeCode(); continue; } // rare suffix collision — retry
+      throw e;
+    }
+  }
   await logActivity({ farmId: user.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name, action: 'flock.create', detail: `${flock.code} · ${flock.breed} · ${flock.chickCount} chicks` });
   return Response.json(flock, { status: 201 });
 }

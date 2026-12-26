@@ -1,5 +1,15 @@
 // TaulCam v7 seed — SaaS demo: super admin + demo farm (PRO) with flocks,
 // entries, vaccines, analyses, egg records, health & audio scans.
+//
+// Audit C5 fix — production-safe seeding:
+//   • NODE_ENV=production refuses to run unless SEED_DEMO=1 (hosted demo
+//     content) or FORCE_SEED=1 (deliberate platform-admin reset).
+//   • Demo farm/flocks/users are seeded ONLY when demo mode is on. They are
+//     never created in a production seed by accident.
+//   • The SUPER_ADMIN password never defaults to a known value in production:
+//     it comes from SUPER_ADMIN_PASSWORD or is randomly generated and printed
+//     once to the server console.
+import crypto from 'crypto';
 import { PrismaClient } from '@prisma/client';
 import { getExpectedWeight } from '../lib/growth.js';
 import { hashPassword } from '../lib/auth.node.js';
@@ -7,6 +17,16 @@ import { hashPassword } from '../lib/auth.node.js';
 const db = new PrismaClient();
 const DAY = 86400000;
 const r2 = (v) => Math.round(v * 100) / 100;
+
+const IS_PROD = process.env.NODE_ENV === 'production';
+// Dev default: demo data ON (same as before). Prod: OFF unless SEED_DEMO=1.
+const WANT_DEMO = process.env.SEED_DEMO === '1' || (!IS_PROD && process.env.SEED_DEMO !== '0');
+if (IS_PROD && !WANT_DEMO && process.env.FORCE_SEED !== '1') {
+  console.error(
+    'Refusing to seed in production. Set SEED_DEMO=1 (hosted demo content) or FORCE_SEED=1 (platform admin reset, no demo accounts).'
+  );
+  process.exit(1);
+}
 
 function mortalitySeries(days, day1, day2, day3, normal) {
   const arr = [];
@@ -42,12 +62,49 @@ async function main() {
   }
 
   // ---------------- Platform super admin ----------------
+  // Password: env-provided, or randomly generated in production (printed once).
+  // The old hard-coded super123 is dev-only now.
+  const superEmail = (process.env.SUPER_ADMIN_EMAIL || 'super@taulcam.app').trim().toLowerCase();
+  let superPassword = process.env.SUPER_ADMIN_PASSWORD;
+  if (!superPassword) {
+    if (IS_PROD) {
+      superPassword = crypto.randomBytes(18).toString('base64url');
+      console.log('\n=== SUPER ADMIN (one-time print — store it now) ===');
+      console.log(`  email: ${superEmail}`);
+      console.log(`  password: ${superPassword}`);
+      console.log('===================================================\n');
+    } else {
+      superPassword = 'super123'; // local dev convenience only
+    }
+  }
+  if (superPassword.length < 8 || !/[A-Za-z]/.test(superPassword) || !/\d/.test(superPassword)) {
+    console.error('SUPER_ADMIN_PASSWORD must be at least 8 characters with letters and numbers.');
+    process.exit(1);
+  }
   await db.user.create({
     data: {
-      name: 'Platform Super Admin', email: 'super@taulcam.app',
-      passwordHash: hashPassword('super123'), role: 'SUPER_ADMIN',
+      name: 'Platform Super Admin', email: superEmail,
+      passwordHash: hashPassword(superPassword), role: 'SUPER_ADMIN',
     },
   });
+
+  // ---------------- Platform default settings (global rows) ----------------
+  await db.appSetting.createMany({
+    data: [
+      { key: 'aiProvider', value: 'builtin', farmId: null },
+      { key: 'aiEndpoint', value: '', farmId: null },
+      { key: 'aiModel', value: '', farmId: null },
+      { key: 'aiTimeoutMs', value: '15000', farmId: null },
+      { key: 'aiFecalEndpoint', value: '', farmId: null },
+      { key: 'aiAudioEndpoint', value: '', farmId: null },
+    ],
+  });
+
+  // ---------------- Demo content (hosted demo / local dev only) ----------------
+  if (!WANT_DEMO) {
+    console.log('Seed complete: platform super admin + default settings only (demo farm skipped — set SEED_DEMO=1).');
+    return;
+  }
 
   // ---------------- Demo farm (PRO) ----------------
   const farm = await db.farm.create({
@@ -92,7 +149,7 @@ async function main() {
     alive1 -= m;
     const W = (x) => getExpectedWeight('Cobb430Y', x).mixed;
     const gain = Math.max(0, W(d) - W(d - 1));
-    const feedPerBird = gain * (1.02 + d * 0.017) + 0.004; // age-based daily FCR model (matches lib/performance.js)
+    const feedPerBird = gain * (1.18 + d * 0.02) + 0.004; // age-based daily FCR model (matches lib/performance.js dailyFCR)
     const date = new Date(start1.getTime() + (d - 1) * DAY);
     const isSample = [7, 14, 21, 25].includes(d);
     const avg = isSample ? r2(W(d) * (0.98 + Math.random() * 0.04)) : null;
@@ -170,7 +227,7 @@ async function main() {
     alive2 -= m;
     const W = (x) => getExpectedWeight('Ross308', x).mixed;
     const gain = Math.max(0, W(d) - W(d - 1));
-    const feedPerBird = gain * (1.02 + d * 0.017) + 0.004; // age-based daily FCR model (matches lib/performance.js)
+    const feedPerBird = gain * (1.18 + d * 0.02) + 0.004; // age-based daily FCR model (matches lib/performance.js dailyFCR)
     const date = new Date(start2.getTime() + (d - 1) * DAY);
     const avg = d === 7 ? r2(W(7) * (0.98 + Math.random() * 0.04)) : null;
     await db.dailyEntry.create({
@@ -245,7 +302,7 @@ async function main() {
     alive3 -= m;
     const W = (x) => getExpectedWeight('Cobb430Y', x).mixed;
     const gain = Math.max(0, W(d) - W(d - 1));
-    const feedPerBird = gain * (1.02 + d * 0.017) + 0.004; // age-based daily FCR model (matches lib/performance.js)
+    const feedPerBird = gain * (1.18 + d * 0.02) + 0.004; // age-based daily FCR model (matches lib/performance.js dailyFCR)
     const date = new Date(start3.getTime() + (d - 1) * DAY);
     const avg = d === 5 ? r2(W(5) * (0.98 + Math.random() * 0.04)) : null;
     await db.dailyEntry.create({
@@ -303,17 +360,6 @@ async function main() {
       { farmId: farm.id, farmName: farm.name, userId: null, actor: 'Suresh (Shed Worker)', action: 'entry.add', detail: 'FLC-2026-001 day 26 · mortality 3 · feed 451 kg', createdAt: new Date(Date.now() - 0.5 * DAY) },
       { farmId: farm.id, farmName: farm.name, userId: null, actor: 'Ramesh Kumar', action: 'scan.fecal', detail: 'Coccidiosis (61.9%)', createdAt: new Date(Date.now() - 1 * DAY) },
       { farmId: farm.id, farmName: farm.name, userId: null, actor: 'Ramesh Kumar', action: 'scan.audio', detail: 'stress 68/100 (High)', createdAt: new Date(Date.now() - 4 * 3600000) },
-    ],
-  });
-
-  await db.appSetting.createMany({
-    data: [
-      { key: 'aiProvider', value: 'builtin' },
-      { key: 'aiEndpoint', value: '' },
-      { key: 'aiModel', value: '' },
-      { key: 'aiTimeoutMs', value: '15000' },
-      { key: 'aiFecalEndpoint', value: '' },
-      { key: 'aiAudioEndpoint', value: '' },
     ],
   });
 

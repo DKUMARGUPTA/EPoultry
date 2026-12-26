@@ -19,25 +19,38 @@ export async function POST(req) {
 
   const p = body.payload;
   if (!p.count) return Response.json({ error: 'Nothing to save — no birds detected' }, { status: 400 });
+
+  // Audit H5 hardening: the client payload is untrusted — clamp every number
+  // to plausible broiler ranges before persisting (keeps a malicious client
+  // from injecting absurd weights/counts into analytics and training data).
+  const num = (v, lo, hi, fallback = 0) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fallback;
+  };
+  const str = (v, cap) => (typeof v === 'string' && v ? v.slice(0, cap) : null);
+  const count = Math.round(num(p.count, 1, 20000));
+  const avg = num(p.avgWeight, 0.05, 10, 0);
+  const minRaw = num(p.minWeight, 0.02, 10, avg);
+  const maxRaw = num(p.maxWeight, 0.02, 12, avg);
   const row = await db.analysisResult.create({
     data: {
       flockId: flock.id,
-      birdCount: p.count,
-      avgWeight: p.avgWeight ?? 0,
-      minWeight: p.minWeight ?? 0,
-      maxWeight: p.maxWeight ?? 0,
-      uniformity: p.uniformity ?? 0,
-      cvPercent: p.cvPercent ?? 0,
-      smallCount: p.smallCount ?? 0,
-      riskLevel: p.riskLevel ?? 'Unknown',
-      engine: p.engine || 'builtin-heuristic-v2',
-      recommendations: JSON.stringify(p.recommendations || []),
-      birdDetails: JSON.stringify(p.birds || []),
+      birdCount: count,
+      avgWeight: avg,
+      minWeight: Math.min(minRaw, avg),
+      maxWeight: Math.max(maxRaw, avg),
+      uniformity: num(p.uniformity, 0, 100, 0),
+      cvPercent: num(p.cvPercent, 0, 100, 0),
+      smallCount: Math.round(num(p.smallCount, 0, count, 0)),
+      riskLevel: ['Low', 'Medium', 'High', 'Unknown'].includes(p.riskLevel) ? p.riskLevel : 'Unknown',
+      engine: str(p.engine, 40) || 'client-reported',
+      recommendations: JSON.stringify(Array.isArray(p.recommendations) ? p.recommendations.slice(0, 10).map((r) => String(r).slice(0, 300)) : []),
+      birdDetails: JSON.stringify(Array.isArray(p.birds) ? p.birds.slice(0, 200) : []),
     },
   });
   await logActivity({
     farmId: flock.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name,
-    action: 'scan.save', detail: `${flock.code} · ${p.count} birds · avg ${p.avgWeight ?? '?'} kg`,
+    action: 'scan.save', detail: `${flock.code} · ${count} birds · avg ${avg} kg`,
   });
   return Response.json({ ok: true, id: row.id }, { status: 201 });
 }
