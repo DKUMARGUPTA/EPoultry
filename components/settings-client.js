@@ -4,8 +4,9 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 
-export default function SettingsClient({ initial }) {
+export default function SettingsClient({ initial, role = 'FARM_ADMIN' }) {
   const router = useRouter();
+  const isSuperAdmin = role === 'SUPER_ADMIN';
   const [form, setForm] = useState({
     aiProvider: initial.aiProvider || 'builtin',
     aiEndpoint: initial.aiEndpoint || '',
@@ -42,7 +43,12 @@ export default function SettingsClient({ initial }) {
 
   async function save() {
     setBusy(true); setMsg('');
-    const res = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
+    // Only send keys this role is allowed to write — the server enforces the
+    // same split (platform AI keys = SUPER_ADMIN, farm keys = FARM_ADMIN).
+    const payload = isSuperAdmin
+      ? { ...form }
+      : { farmCity: form.farmCity, farmLat: form.farmLat, farmLon: form.farmLon };
+    const res = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
     setBusy(false);
     setMsg(res.ok ? 'Settings saved.' : 'Save failed.');
     router.refresh();
@@ -75,8 +81,9 @@ export default function SettingsClient({ initial }) {
 
   return (
     <>
+      {isSuperAdmin ? (
       <div className="card">
-        <h3>AI Inference Engine</h3>
+        <h3>AI Inference Engine <span className="chip purple">platform admin only</span></h3>
         <div className="row" style={{ marginBottom: 4 }}>
           <div className="field" style={{ flex: 2 }}>
             <label>Provider</label>
@@ -137,6 +144,12 @@ cd engine-service && uvicorn server:app --host 127.0.0.1 --port 8001`}</pre>
           the result <code className="inline">builtin-fallback</code>.
         </div>
       </div>
+      ) : (
+        <div className="note" style={{ fontSize: 12 }}>
+          <b>AI engine settings are platform-managed.</b> External inference endpoints are configured by the platform team —
+          your scans run on the managed built-in engine. Farm location settings below are yours to control.
+        </div>
+      )}
 
       <div className="card">
         <h3>Farm Location — Weather Advisor</h3>

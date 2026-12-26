@@ -1,7 +1,9 @@
 import { db } from '@/lib/db';
-import { requireUser } from '@/lib/auth';
+import { requireUser, requireFlock } from '@/lib/auth';
 import { checkScanQuota, featureEnabled } from '@/lib/plans';
 import { classifyFecal, runExternalFecal } from '@/lib/fecal';
+import { getSettings } from '@/lib/settings';
+import { rateLimit, tooManyRequests, LIMITS } from '@/lib/rate-limit';
 import { logActivity } from '@/lib/log';
 
 export const dynamic = 'force-dynamic';
@@ -30,8 +32,15 @@ export async function POST(req) {
   }
   const flockId = body.flockId ? parseInt(body.flockId) : null;
 
-  const settings = await db.appSetting.findMany();
-  const s = Object.fromEntries(settings.map((x) => [x.key, x.value]));
+  // Audit C3: flockId must belong to the caller's farm — opaque 404 otherwise.
+  let flock = null;
+  if (flockId) {
+    const fr = await requireFlock(user, flockId);
+    if (fr.res) return fr.res;
+    flock = fr.flock;
+  }
+
+  const s = await getSettings(user.farmId ?? null);
 
   let result = null;
   const notes = [];
@@ -58,8 +67,8 @@ export async function POST(req) {
   try {
     await db.diseaseScan.create({
       data: {
-        farmId: user.farmId ?? null,
-        flockId,
+        farmId: flock?.farmId ?? user.farmId ?? null,
+        flockId: flock ? flock.id : null,
         prediction: result.prediction,
         confidence: result.confidence,
         probabilities: JSON.stringify(result.probabilities),

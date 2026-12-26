@@ -1,7 +1,7 @@
-import { db } from '@/lib/db';
 import SettingsClient from '@/components/settings-client';
 import { redirect } from 'next/navigation';
 import { getSessionUser } from '@/lib/auth';
+import { getSettings } from '@/lib/settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,15 +18,14 @@ const DATASETS = [
 export default async function Settings() {
   const user = await getSessionUser();
   if (!user) redirect('/login');
-  const rows = await db.appSetting.findMany();
-  const initial = Object.fromEntries(rows.map((x) => [x.key, x.value]));
+  const initial = await getSettings(user.farmId ?? null);
 
   return (
     <>
       <div className="page-title">Settings</div>
       <div className="page-sub">AI engine configuration and the dataset pipeline behind your future YOLO model</div>
 
-      <SettingsClient initial={initial} />
+      <SettingsClient initial={initial} role={user.role} />
 
       <div className="card">
         <h3>Upgrade Path — Training your own YOLO engine (Oracle VPS)</h3>

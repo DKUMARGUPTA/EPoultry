@@ -4,6 +4,7 @@
 // rule engine: THI bands, brooding targets, monsoon/cold protocols).
 import { db } from '@/lib/db';
 import { requireUser, scopeWhere } from '@/lib/auth';
+import { getSettings } from '@/lib/settings';
 import { buildAdvisories, calcTHI, thiRisk, weatherLabel, RISK_LABEL } from '@/lib/weather';
 import { breedName } from '@/lib/growth';
 import { phaseForDay } from '@/lib/feed';
@@ -142,8 +143,7 @@ export async function GET(req) {
   const qLat = num(url.searchParams.get('lat'));
   const qLon = num(url.searchParams.get('lon'));
 
-  const rows = await db.appSetting.findMany();
-  const settings = Object.fromEntries(rows.map((x) => [x.key, x.value]));
+  const settings = await getSettings(user.farmId ?? null);
 
   let lat = qLat ?? num(settings.farmLat);
   let lon = qLon ?? num(settings.farmLon);

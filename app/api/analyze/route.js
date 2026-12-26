@@ -1,7 +1,8 @@
 import { db } from '@/lib/db';
 import { getExpectedWeight } from '@/lib/growth';
 import { builtinAnalyze, buildRecommendations, normalizeExternal, runExternal } from '@/lib/engine';
-import { requireUser } from '@/lib/auth';
+import { requireUser, requireFlock } from '@/lib/auth';
+import { getSettings } from '@/lib/settings';
 import { checkScanQuota } from '@/lib/plans';
 import { rateLimit, tooManyRequests, LIMITS } from '@/lib/rate-limit';
 import { logActivity } from '@/lib/log';
@@ -35,8 +36,16 @@ export async function POST(req) {
   const age = parseInt(params.age) || 25;
   const expected = getExpectedWeight(breed, age).mixed;
 
-  const settings = await db.appSetting.findMany();
-  const s = Object.fromEntries(settings.map((x) => [x.key, x.value]));
+  // Audit C3: a client-supplied flockId must belong to the caller's farm —
+  // opaque 404 before any engine work or persistence (no existence leak).
+  let flock = null;
+  if (params.flockId) {
+    const fr = await requireFlock(user, params.flockId);
+    if (fr.res) return fr.res;
+    flock = fr.flock;
+  }
+
+  const s = await getSettings(user.farmId ?? null);
 
   let payload = null;
   const notes = [];
@@ -85,12 +94,12 @@ export async function POST(req) {
     expectedKg: expected,
   });
 
-  // --- 3. Persist when a flock context is provided ---
-  if (params.flockId && payload.count > 0) {
+  // --- 3. Persist when a flock context is provided (tenancy-checked above) ---
+  if (flock && payload.count > 0) {
     try {
       await db.analysisResult.create({
         data: {
-          flockId: parseInt(params.flockId),
+          flockId: flock.id,
           birdCount: payload.count,
           avgWeight: payload.avgWeight ?? 0,
           minWeight: payload.minWeight ?? 0,
@@ -105,8 +114,7 @@ export async function POST(req) {
         },
       });
       payload.saved = true;
-      const flock = await db.flock.findUnique({ where: { id: parseInt(params.flockId) }, select: { code: true } });
-      await logActivity({ farmId: user.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name, action: 'scan.weight', detail: `${flock?.code || 'flock #' + params.flockId} · ${payload.count} birds · avg ${payload.avgWeight} kg` });
+      await logActivity({ farmId: flock.farmId ?? user.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name, action: 'scan.weight', detail: `${flock.code} · ${payload.count} birds · avg ${payload.avgWeight} kg` });
     } catch (e) {
       payload.saved = false;
       payload.notes = [...(payload.notes || []), `Could not save result: ${e.message}`];
