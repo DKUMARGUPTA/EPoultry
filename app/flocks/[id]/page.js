@@ -3,18 +3,38 @@ import { notFound } from 'next/navigation';
 import { db } from '@/lib/db';
 import { getExpectedWeight, breedName } from '@/lib/growth';
 import { computeWelfareScore } from '@/lib/welfare';
-import { computeFlockPerformance, projectHarvest, idealTemp } from '@/lib/performance';
+import { computeFlockPerformance, projectHarvest, idealTemp, expectedFeedPerBirdOnDay, expectedFeedPerBird } from '@/lib/performance';
+import { buildBatchAdvisory } from '@/lib/advisor';
+import { phaseRows, practiceNotes } from '@/lib/feed';
 import { LineChart, SectionCard, StatusChip, RiskChip, Empty, Gauge } from '@/components/charts';
-import { EntryForm, DeleteEntry, VaccineToggle, FlockActions } from '@/components/flock-detail';
+import { EntryForm, DeleteEntry, FlockActions } from '@/components/flock-detail';
+import { FeedProgramEditor } from '@/components/feed-program';
+import { VaccineProgramBar, AddVaccineForm, VaccineRowActions } from '@/components/vaccine-program';
 import { ExportCsv } from '@/components/export-tools';
 import { num, kg, pct, fmtDate, flockDayNumber } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
 
-/** Today's expected feed per bird (kg): daily gain × 1.55 FCR factor + maintenance. */
+/** Today's expected feed per bird (kg) — shared age-based performance model. */
 function expectedFeedPerBirdToday(breed, day) {
-  const gain = Math.max(0, getExpectedWeight(breed, day).mixed - getExpectedWeight(breed, Math.max(0, day - 1)).mixed);
-  return gain * 1.55 + 0.01;
+  return expectedFeedPerBirdOnDay(breed, day);
+}
+
+const LEVEL_STYLE = {
+  bad: { bg: '#fce8e6', border: '#d93025', chip: 'red' },
+  warn: { bg: '#fef7e0', border: '#f29900', chip: 'amber' },
+  info: { bg: '#e8f0fe', border: '#1a73e8', chip: 'blue' },
+  ok: { bg: '#e6f4ea', border: '#137333', chip: 'green' },
+};
+
+function ActionRow({ a }) {
+  const st = LEVEL_STYLE[a.level] || LEVEL_STYLE.info;
+  return (
+    <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '7px 10px', borderRadius: 8, background: st.bg, borderLeft: `3px solid ${st.border}`, marginBottom: 6 }}>
+      <span className={`chip ${st.chip}`} style={{ marginTop: 1 }}>{a.tag}</span>
+      <span style={{ fontSize: 12.5, flex: 1 }}>{a.text}</span>
+    </div>
+  );
 }
 
 export default async function FlockDetail({ params }) {
@@ -26,6 +46,7 @@ export default async function FlockDetail({ params }) {
       entries: { orderBy: { dayNumber: 'desc' } },
       analyses: { orderBy: { createdAt: 'desc' }, take: 10 },
       vaccines: { orderBy: { dayNumber: 'asc' } },
+      feedPhases: { orderBy: { startDay: 'asc' } },
     },
   });
   if (!flock) notFound();
@@ -93,6 +114,29 @@ export default async function FlockDetail({ params }) {
     expectedKg: expected.mixed,
   };
 
+  // ---------------- Running Batch Advisor ----------------
+  const adv = buildBatchAdvisory({ flock, entries: flock.entries, vaccines: flock.vaccines });
+
+  // ---------------- Feed program (planned vs actual per phase) ----------------
+  const hasPhases = flock.feedPhases.length > 0;
+  const pNotes = hasPhases ? practiceNotes(flock.feedPhases, flock.breed) : [];
+  const phaseStats = phaseRows(flock.feedPhases, flock.breed).map((r) => {
+    const to = r.endDay ?? Math.max(day, r.startDay);
+    const inWindow = entriesAsc.filter((e) => e.dayNumber >= r.startDay && e.dayNumber <= to);
+    const actual = inWindow.reduce((a, e) => a + (e.feedKg || 0), 0);
+    const started = r.startDay <= day;
+    const actualPerBird = started && alive > 0 ? actual / alive : null;
+    // For phases still running, compare against expected intake TO DATE (not the full window)
+    const effTo = Math.min(to, day);
+    const expectedToDate = started ? expectedFeedPerBird(flock.breed, r.startDay, effTo) : null;
+    const dev = started && actualPerBird != null && expectedToDate > 0
+      ? ((actualPerBird - expectedToDate) / expectedToDate) * 100
+      : null;
+    return { ...r, actualKg: started ? actual : null, actualPerBird, expectedToDate, dev, isCurrent: r.startDay <= day && (r.endDay == null || day <= r.endDay) };
+  });
+
+  const modeLabel = { TEMPLATE: 'Standard template', CUSTOM: 'Custom program', NONE: 'No vaccination — biosecurity only' }[flock.vaccinationMode] || flock.vaccinationMode;
+
   return (
     <>
       <div className="flex-between">
@@ -114,6 +158,46 @@ export default async function FlockDetail({ params }) {
         </div>
       </div>
 
+      {/* ---------- TODAY'S PLAYBOOK ---------- */}
+      {adv && (
+        <SectionCard
+          title={`Day ${adv.day} Playbook — what to do today`}
+          right={<span className="chip green">{num(adv.targets.alive)} alive · targets below</span>}
+        >
+          <div className="stats" style={{ marginTop: 0 }}>
+            <div className="stat" style={{ gridColumn: 'span 2' }}>
+              <div className="v" style={{ fontSize: 15 }}>{adv.phase ? adv.phase.feedType : 'No program'}</div>
+              <div className="l">Current feed{adv.daysLeft != null ? ` · ${adv.daysLeft} day(s) left` : ' · till sale'}</div>
+            </div>
+            <div className="stat good"><div className="v">{adv.targets.expectedKg}</div><div className="l">Expected avg kg</div></div>
+            <div className="stat"><div className="v">{num(adv.targets.feedTotalKg)} kg</div><div className="l">Feed target today</div></div>
+            <div className="stat"><div className="v">{num(adv.targets.waterTotalL)} L</div><div className="l">Water target today</div></div>
+            <div className="stat"><div className="v">{adv.targets.tempC}°C</div><div className="l">House temp target</div></div>
+          </div>
+
+          {adv.actions.length > 0 && (
+            <div style={{ marginTop: 8 }}>
+              {adv.actions.map((a, i) => <ActionRow key={i} a={a} />)}
+            </div>
+          )}
+
+          <div className="grid2" style={{ marginTop: 10, alignItems: 'start' }}>
+            <details>
+              <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: 13 }}>Day {adv.day} management tips</summary>
+              <ul className="muted" style={{ margin: '6px 0 0 18px', fontSize: 12.5, lineHeight: 1.6 }}>
+                {adv.tips.map((t, i) => <li key={i}>{t}</li>)}
+              </ul>
+            </details>
+            <details>
+              <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: 13 }}>Your program vs common practice ({flock.feedPhases.length} feed phases · {modeLabel})</summary>
+              <ul className="muted" style={{ margin: '6px 0 0 18px', fontSize: 12.5, lineHeight: 1.6 }}>
+                {adv.practice.map((p, i) => <li key={i} style={p.kind === 'warn' ? { color: '#b06000' } : undefined}>{p.text}</li>)}
+              </ul>
+            </details>
+          </div>
+        </SectionCard>
+      )}
+
       <div className="stats">
         <div className="stat"><div className="v">{num(alive)}</div><div className="l">Birds Alive</div></div>
         <div className={`stat ${dead / flock.chickCount > 0.05 ? 'bad' : 'warn'}`}><div className="v">{num(dead)}</div><div className="l">Mortality ({pct((dead / flock.chickCount) * 100)})</div></div>
@@ -125,6 +209,41 @@ export default async function FlockDetail({ params }) {
         <div className="stat grey"><div className="v">{num(feed)}</div><div className="l">Feed Used (kg)</div></div>
         <div className="stat grey"><div className="v">{water ? num(water) + ' L' : '—'}</div><div className="l">Water Used</div></div>
       </div>
+
+      {/* ---------- FEED PROGRAM ---------- */}
+      <SectionCard title="Feed Program" right={<span className="muted">{hasPhases ? `${flock.feedPhases.length} phases · planned vs actual` : 'not set yet'}</span>}>
+        {hasPhases ? (
+          <>
+            <div className="tblwrap">
+              <table className="tbl">
+                <thead><tr><th>Phase</th><th>Window</th><th>Expected /bird</th><th>Actual /bird</th><th>Deviation</th><th>Est. ₹/kg</th><th>Note</th></tr></thead>
+                <tbody>
+                  {phaseStats.map((r) => (
+                    <tr key={r.id} style={r.isCurrent ? { background: '#e8f0fe' } : undefined}>
+                      <td><b>{r.feedType}</b>{r.name && <span className="muted"> · {r.name}</span>}{r.isCurrent && <span className="chip blue" style={{ marginLeft: 6 }}>current</span>}</td>
+                      <td className="num">{r.daysLabel}</td>
+                      <td className="num">{r.expectedKgPerBird} kg{r.isCurrent && r.expectedToDate != null && <span className="muted" style={{ fontSize: 10 }}> ({r.expectedToDate.toFixed(2)} to date)</span>}</td>
+                      <td className="num">{r.actualPerBird != null ? `${r.actualPerBird.toFixed(2)} kg` : '—'}</td>
+                      <td className="num" style={{ color: r.dev == null ? undefined : r.dev > 10 ? '#d93025' : r.dev < -10 ? '#e37400' : '#137333' }}>
+                        {r.dev != null ? `${r.dev > 0 ? '+' : ''}${r.dev.toFixed(0)}%` : '—'}
+                      </td>
+                      <td className="muted">₹{r.price}</td>
+                      <td className="muted">{r.note || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="muted mt8">Actual per bird = total feed logged inside the phase window ÷ birds alive today (approximation while the batch runs). For phases still running, deviation is measured against the expected intake up to today — beyond ±10% deserves a feeder/wastage check.</p>
+            <div style={{ marginTop: 8 }}>
+              {pNotes.map((n, i) => <ActionRow key={i} a={{ level: n.kind === 'warn' ? 'warn' : n.kind === 'ok' ? 'ok' : 'info', tag: 'Practice note', text: n.text }} />)}
+            </div>
+          </>
+        ) : (
+          <Empty>No feed program set — pick a preset below (Pre-Starter 10 or 14 days, economy 3-phase, or fully custom).</Empty>
+        )}
+        <FeedProgramEditor flockId={flock.id} />
+      </SectionCard>
 
       <SectionCard title="Growth Curve — actual vs breed standard" right={<span className="muted">curves interpolated between official anchors</span>}>
         <LineChart series={growthSeries} />
@@ -204,27 +323,51 @@ export default async function FlockDetail({ params }) {
           )}
         </SectionCard>
 
-        <SectionCard title="Vaccination Program" right={<span className="muted">{vaccineDone}/{flock.vaccines.length} done</span>}>
-          {flock.vaccines.length === 0 ? <Empty>No vaccine tasks — use “Regenerate Vaccines”.</Empty> : (
-            <div className="tblwrap">
-              <table className="tbl">
-                <thead><tr><th>Day</th><th>Vaccine</th><th>Method</th><th>Due</th><th>Status</th><th className="no-print">Action</th></tr></thead>
-                <tbody>
-                  {flock.vaccines.map((v) => (
-                    <tr key={v.id} style={overdue(v) ? { background: '#fce8e6' } : undefined}>
-                      <td className="num">{v.dayNumber}</td>
-                      <td>{v.vaccine}{v.notes && <div className="muted" style={{ fontSize: 10 }}>{v.notes}</div>}</td>
-                      <td className="muted">{v.method}</td>
-                      <td className="num" style={{ color: overdue(v) ? '#d93025' : undefined }}>{fmtDate(v.dueDate)}</td>
-                      <td><StatusChip status={v.status} /></td>
-                      <td className="no-print"><VaccineToggle task={v} /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+        <SectionCard
+          title="Vaccination Program"
+          right={<span className="muted">{flock.vaccinationMode === 'NONE' ? 'biosecurity only' : `${vaccineDone}/${flock.vaccines.length} done`}</span>}
+        >
+          <VaccineProgramBar flockId={flock.id} mode={flock.vaccinationMode} taskCount={flock.vaccines.length} />
+
+          {flock.vaccinationMode === 'NONE' ? (
+            <div className="note mt8">
+              <b>Biosecurity-only batch.</b> Without vaccination, daily disinfection discipline is the flock&apos;s only protection —
+              the playbook card above rotates one task per day (footbaths, water sanitation, perimeter, litter, visitor control).
+              Watch for gasping, twisted necks, green droppings or sudden mortality spikes and call your vet immediately.
             </div>
+          ) : flock.vaccines.length === 0 ? (
+            <Empty>No vaccine tasks — pick a program above (full, minimal ND+IBD, or custom).</Empty>
+          ) : (
+            <>
+              <div className="tblwrap mt8">
+                <table className="tbl">
+                  <thead><tr><th>Day</th><th>Vaccine</th><th>Method</th><th>Due</th><th>Status</th><th className="no-print">Action</th></tr></thead>
+                  <tbody>
+                    {flock.vaccines.map((v) => (
+                      <tr key={v.id} style={overdue(v) ? { background: '#fce8e6' } : undefined}>
+                        <td className="num">{v.dayNumber}</td>
+                        <td>
+                          {v.vaccine}
+                          {v.notes && <div className="muted" style={{ fontSize: 10 }}>{v.notes}</div>}
+                          {v.status === 'SKIPPED' && (
+                            <div style={{ fontSize: 10, color: '#e37400' }}>
+                              Skipped{v.skippedReason ? ` — ${v.skippedReason}` : ' — no reason recorded'}
+                            </div>
+                          )}
+                        </td>
+                        <td className="muted">{v.method}</td>
+                        <td className="num" style={{ color: overdue(v) ? '#d93025' : undefined }}>{fmtDate(v.dueDate)}</td>
+                        <td><StatusChip status={v.status} /></td>
+                        <td className="no-print"><VaccineRowActions task={v} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <AddVaccineForm flockId={flock.id} />
+              <p className="muted mt8">Adding doses switches the flock to a custom program. Always confirm the final program with your veterinarian.</p>
+            </>
           )}
-          <p className="muted mt8">Template is editable guidance — always follow your veterinarian&apos;s program.</p>
         </SectionCard>
       </div>
 

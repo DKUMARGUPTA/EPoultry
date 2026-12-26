@@ -29,6 +29,7 @@ async function main() {
   await db.session.deleteMany({});
   await db.analysisResult.deleteMany({});
   await db.vaccineTask.deleteMany({});
+  await db.feedPhase.deleteMany({});
   await db.dailyEntry.deleteMany({});
   await db.flock.deleteMany({});
   await db.shed.deleteMany({});
@@ -36,7 +37,7 @@ async function main() {
   await db.farm.deleteMany({});
   await db.appSetting.deleteMany({});
   // Reset autoincrement counters so ids start at 1 (demo determinism)
-  for (const t of ['Farm', 'User', 'Session', 'Shed', 'Flock', 'DailyEntry', 'AnalysisResult', 'VaccineTask', 'DiseaseScan', 'AudioScan', 'EggRecord', 'TrainingSample', 'ActivityLog']) {
+  for (const t of ['Farm', 'User', 'Session', 'Shed', 'Flock', 'DailyEntry', 'AnalysisResult', 'VaccineTask', 'FeedPhase', 'DiseaseScan', 'AudioScan', 'EggRecord', 'TrainingSample', 'ActivityLog']) {
     await db.$executeRawUnsafe(`DELETE FROM sqlite_sequence WHERE name = '${t}'`).catch(() => {});
   }
 
@@ -66,14 +67,22 @@ async function main() {
   const shedA = await db.shed.create({ data: { farmId: farm.id, name: 'Shed A', capacity: 5200, areaM2: 480, notes: 'Tunnel ventilated · 4 fans · 2 coolers · 24 feeders' } });
   const shedB = await db.shed.create({ data: { farmId: farm.id, name: 'Shed B', capacity: 3400, areaM2: 340, notes: 'Cross ventilated · 16 feeders · nipple line x4' } });
 
-  // ---------------- Flock 1: Cobb 430 Y, day 26 ----------------
+  // ---------------- Flock 1: Cobb 430 Y, day 26 — standard practice (PS 10d + full template) ----------------
   const start1 = new Date(Date.now() - 25 * DAY);
   const mort1 = mortalitySeries(26, 22, 10, 7, [2, 3, 3, 4, 2, 5]);
   const flock1 = await db.flock.create({
     data: {
       code: 'FLC-2026-001', farmId: farm.id, breed: 'Cobb430Y', shedId: shedA.id,
       startDate: start1, chickCount: 5000, chickCost: 38, status: 'ACTIVE',
-      notes: 'Mixed sex · Vital Pax starter feed',
+      notes: 'Mixed sex · Vital Pax starter feed', vaccinationMode: 'TEMPLATE',
+      feedPhases: {
+        create: [
+          { feedType: 'Pre-Starter', startDay: 1, endDay: 10, note: 'Integrator crumble' },
+          { feedType: 'Starter', startDay: 11, endDay: 24 },
+          { feedType: 'Grower', startDay: 25, endDay: 35 },
+          { feedType: 'Finisher', startDay: 36, endDay: null },
+        ],
+      },
     },
   });
 
@@ -83,7 +92,7 @@ async function main() {
     alive1 -= m;
     const W = (x) => getExpectedWeight('Cobb430Y', x).mixed;
     const gain = Math.max(0, W(d) - W(d - 1));
-    const feedPerBird = gain * 1.55 + 0.010;
+    const feedPerBird = gain * (1.02 + d * 0.017) + 0.004; // age-based daily FCR model (matches lib/performance.js)
     const date = new Date(start1.getTime() + (d - 1) * DAY);
     const isSample = [7, 14, 21, 25].includes(d);
     const avg = isSample ? r2(W(d) * (0.98 + Math.random() * 0.04)) : null;
@@ -136,14 +145,22 @@ async function main() {
     },
   });
 
-  // ---------------- Flock 2: Ross 308, day 12 ----------------
+  // ---------------- Flock 2: Ross 308, day 12 — extended PS 14d + custom minimal vaccination ----------------
   const start2 = new Date(Date.now() - 11 * DAY);
   const mort2 = mortalitySeries(12, 14, 6, 5, [2, 2, 3, 2, 4]);
   const flock2 = await db.flock.create({
     data: {
       code: 'FLC-2026-002', farmId: farm.id, breed: 'Ross308', shedId: shedB.id,
       startDate: start2, chickCount: 3000, chickCost: 40, status: 'ACTIVE',
-      notes: 'Mixed sex · standard broiler program',
+      notes: 'Mixed sex · extended pre-starter practice', vaccinationMode: 'CUSTOM',
+      feedPhases: {
+        create: [
+          { feedType: 'Pre-Starter', startDay: 1, endDay: 14, note: 'Extended PS — winter brooding' },
+          { feedType: 'Starter', startDay: 15, endDay: 27 },
+          { feedType: 'Grower', startDay: 28, endDay: 38 },
+          { feedType: 'Finisher', startDay: 39, endDay: null },
+        ],
+      },
     },
   });
 
@@ -153,7 +170,7 @@ async function main() {
     alive2 -= m;
     const W = (x) => getExpectedWeight('Ross308', x).mixed;
     const gain = Math.max(0, W(d) - W(d - 1));
-    const feedPerBird = gain * 1.55 + 0.010;
+    const feedPerBird = gain * (1.02 + d * 0.017) + 0.004; // age-based daily FCR model (matches lib/performance.js)
     const date = new Date(start2.getTime() + (d - 1) * DAY);
     const avg = d === 7 ? r2(W(7) * (0.98 + Math.random() * 0.04)) : null;
     await db.dailyEntry.create({
@@ -170,14 +187,21 @@ async function main() {
     });
   }
 
-  for (const v of v1) {
+  const v2 = [
+    { dayNumber: 3, vaccine: 'Newcastle + Bronchitis (ND-IB)', method: 'Eye drop', dose: '1 drop per bird', note: 'Lasota + H120 strain', status: 'SKIPPED', reason: 'Vet advised skip — closed shed, low-risk area' },
+    { dayNumber: 7, vaccine: 'IBD / Gumboro (first dose)', method: 'Drinking water', dose: '1 dose per bird', note: 'Withhold water 2 hrs before', status: 'DONE' },
+    { dayNumber: 14, vaccine: 'IBD / Gumboro (booster)', method: 'Drinking water', dose: '1 dose per bird', note: 'Withhold water 2 hrs before', status: 'PENDING' },
+    { dayNumber: 21, vaccine: 'Newcastle (Lasota booster)', method: 'Drinking water', dose: '1 dose per bird', note: 'Withhold water 2 hrs before', status: 'PENDING' },
+  ];
+  for (const v of v2) {
     const due = new Date(start2.getTime() + (v.dayNumber - 1) * DAY);
     await db.vaccineTask.create({
       data: {
         flockId: flock2.id, dayNumber: v.dayNumber, vaccine: v.vaccine, method: v.method, dose: v.dose, notes: v.note,
         dueDate: due,
-        status: v.dayNumber <= 7 ? 'DONE' : 'PENDING',
-        doneAt: v.dayNumber <= 7 ? due : null,
+        status: v.status,
+        doneAt: v.status === 'DONE' ? due : null,
+        skippedReason: v.reason || null,
       },
     });
   }
@@ -196,6 +220,45 @@ async function main() {
       createdAt: new Date(Date.now() - 2 * DAY),
     },
   });
+
+  // ---------------- Flock 3: Cobb 430 Y, day 6 — no vaccination (biosecurity-only), economy 3-phase ----------------
+  const start3 = new Date(Date.now() - 5 * DAY);
+  const mort3 = mortalitySeries(6, 9, 4, 3, [1, 2, 2, 3]);
+  const flock3 = await db.flock.create({
+    data: {
+      code: 'FLC-2026-003', farmId: farm.id, breed: 'Cobb430Y', shedId: shedB.id,
+      startDate: start3, chickCount: 2000, chickCost: 36, status: 'ACTIVE',
+      notes: 'Own-mix feed · biosecurity-only program', vaccinationMode: 'NONE',
+      feedPhases: {
+        create: [
+          { feedType: 'Starter', startDay: 1, endDay: 21, note: 'No separate pre-starter — home mix' },
+          { feedType: 'Grower', startDay: 22, endDay: 35 },
+          { feedType: 'Finisher', startDay: 36, endDay: null },
+        ],
+      },
+    },
+  });
+
+  let alive3 = 2000;
+  for (let d = 1; d <= 6; d++) {
+    const m = mort3[d - 1];
+    alive3 -= m;
+    const W = (x) => getExpectedWeight('Cobb430Y', x).mixed;
+    const gain = Math.max(0, W(d) - W(d - 1));
+    const feedPerBird = gain * (1.02 + d * 0.017) + 0.004; // age-based daily FCR model (matches lib/performance.js)
+    const date = new Date(start3.getTime() + (d - 1) * DAY);
+    const avg = d === 5 ? r2(W(5) * (0.98 + Math.random() * 0.04)) : null;
+    await db.dailyEntry.create({
+      data: {
+        flockId: flock3.id, date, dayNumber: d, mortality: m,
+        feedKg: r2(feedPerBird * alive3),
+        waterL: r2(feedPerBird * alive3 * 1.9),
+        avgWeight: avg,
+        tempC: d <= 5 ? 33.5 : 32,
+        notes: d === 1 ? 'Chick placement — strict footbath protocol' : null,
+      },
+    });
+  }
 
   // ---------------- Egg production (layer unit, last 14 days) ----------------
   const EGG_PRICE = { small: 3.4, medium: 4.1, large: 4.6, xl: 5.2 };
@@ -254,7 +317,7 @@ async function main() {
     ],
   });
 
-  console.log('Seed complete: 1 farm (PRO), 3 users (super admin + admin + worker), 2 sheds, 2 flocks, eggs, scans.');
+  console.log('Seed complete: 1 farm (PRO), 3 users, 2 sheds, 3 flocks (standard / extended-PS custom / biosecurity-only), eggs, scans.');
 }
 
 main().catch((e) => { console.error(e); process.exit(1); }).finally(() => db.$disconnect());

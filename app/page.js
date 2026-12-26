@@ -4,6 +4,7 @@ import { getSessionUser } from '@/lib/auth';
 import { computeWelfareScore } from '@/lib/welfare';
 import { actionLabel } from '@/lib/log';
 import { getExpectedWeight, breedName } from '@/lib/growth';
+import { phaseForDay } from '@/lib/feed';
 import { LineChart, BarChart, SectionCard, RiskChip, Empty, Gauge } from '@/components/charts';
 import { num, fmtDate, timeAgo } from '@/lib/format';
 import { IcPlus, IcCamera, IcEgg, IcHealth, IcMicro } from '@/components/icons';
@@ -17,7 +18,7 @@ export default async function Dashboard() {
   const farmScope = user?.farmId ? { farmId: user.farmId } : {};
 
   const [flocks, analyses, vaccineTasks, recentEntries, fecalScans, audioScans, eggRecords, activities] = await Promise.all([
-    db.flock.findMany({ where: farmScope, include: { shed: true, entries: true, vaccines: true }, orderBy: { createdAt: 'desc' } }),
+    db.flock.findMany({ where: farmScope, include: { shed: true, entries: true, vaccines: true, feedPhases: true }, orderBy: { createdAt: 'desc' } }),
     db.analysisResult.findMany({ where: flockScopeFor(farmScope), include: { flock: true }, orderBy: { createdAt: 'desc' }, take: 5 }),
     db.vaccineTask.findMany({ where: { flock: farmScope }, include: { flock: true }, orderBy: { dueDate: 'asc' } }),
     db.dailyEntry.findMany({ where: { flock: farmScope }, include: { flock: true }, orderBy: { date: 'desc' }, take: 600 }),
@@ -159,7 +160,14 @@ export default async function Dashboard() {
                 <Gauge value={w.score} label={`${w.score}`} color={GRADE_COLOR[w.grade]} size={96} />
                 <div style={{ fontWeight: 700, fontSize: 12.5 }}><Link className="link" href={`/flocks/${flock.id}`}>{flock.code}</Link></div>
                 <span className={`chip ${w.grade === 'Excellent' || w.grade === 'Good' ? 'green' : w.grade === 'Watch' ? 'amber' : 'red'}`}>{w.grade}</span>
-                <div className="muted" style={{ fontSize: 10.5, marginTop: 4 }}>day {w.todayNum} · {num(w.alive)} alive</div>
+                <div className="muted" style={{ fontSize: 10.5, marginTop: 4 }}>
+                  day {w.todayNum} · {num(w.alive)} alive
+                  {(() => {
+                    const { phase } = phaseForDay(flock.feedPhases, w.todayNum);
+                    return phase ? ` · ${phase.feedType}` : '';
+                  })()}
+                  {flock.vaccinationMode === 'NONE' ? ' · unvaccinated' : ''}
+                </div>
               </div>
             ))}
           </div>

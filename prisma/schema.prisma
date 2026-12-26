@@ -73,10 +73,13 @@ model Flock {
   chickCost  Float            @default(38) // INR per chick
   status     String           @default("ACTIVE") // ACTIVE | COMPLETED
   notes      String?
+  // Farmer practice flexibility: how this batch handles vaccination
+  vaccinationMode String     @default("TEMPLATE") // TEMPLATE | CUSTOM | NONE
   createdAt  DateTime         @default(now())
   entries    DailyEntry[]
   analyses   AnalysisResult[]
   vaccines   VaccineTask[]
+  feedPhases FeedPhase[]
   diseaseScans DiseaseScan[]
   audioScans   AudioScan[]
   trainingSamples TrainingSample[]
@@ -118,17 +121,31 @@ model AnalysisResult {
 }
 
 model VaccineTask {
-  id        Int       @id @default(autoincrement())
-  flockId   Int
-  flock     Flock     @relation(fields: [flockId], references: [id], onDelete: Cascade)
-  dayNumber Int
-  vaccine   String
-  method    String
-  dose      String?
-  dueDate   DateTime
-  status    String    @default("PENDING") // PENDING | DONE | SKIPPED
-  doneAt    DateTime?
-  notes     String?
+  id            Int       @id @default(autoincrement())
+  flockId       Int
+  flock         Flock     @relation(fields: [flockId], references: [id], onDelete: Cascade)
+  dayNumber     Int
+  vaccine       String
+  method        String
+  dose          String?
+  dueDate       DateTime
+  status        String    @default("PENDING") // PENDING | DONE | SKIPPED
+  doneAt        DateTime?
+  skippedReason String?   // why this dose was skipped (vet advice, area low risk…)
+  notes         String?
+}
+
+// Per-flock feeding program: flexible phases so each farm's own practice
+// (e.g. Pre-Starter for 10 vs 14 days) is recorded and advised against.
+model FeedPhase {
+  id       Int     @id @default(autoincrement())
+  flockId  Int
+  flock    Flock   @relation(fields: [flockId], references: [id], onDelete: Cascade)
+  feedType String // Pre-Starter | Starter | Grower | Finisher | custom
+  name     String? // optional custom label (brand / integrator name)
+  startDay Int
+  endDay   Int?    // null = until sale
+  note     String?
 }
 
 model AppSetting {

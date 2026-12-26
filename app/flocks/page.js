@@ -21,7 +21,7 @@ export default async function Flocks() {
       <div className="page-title">Flocks</div>
       <div className="page-sub">Every batch from placement to harvest — weight, mortality and health in one place</div>
 
-      <SectionCard title="Start a new flock" right={<span className="muted">vaccine schedule auto-generated</span>}>
+      <SectionCard title="Start a new flock" right={<span className="muted">feed phases & vaccine program set per your practice</span>}>
         <FlockForm sheds={sheds} />
       </SectionCard>
 

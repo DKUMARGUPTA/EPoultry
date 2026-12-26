@@ -2,35 +2,10 @@
 
 import { useState } from 'react';
 import { getExpectedWeight, breedName } from '@/lib/growth';
+import { FCR_ANCHORS, standardFCR, expectedFeedPerBird } from '@/lib/performance';
 
 const fmt = (n, d = 0) => (n == null || isNaN(n) ? '—' : Number(n).toLocaleString('en-IN', { maximumFractionDigits: d }));
 
-// Client-side re-implementation of the small standard-FCR anchor table (same as lib/performance.js)
-const FCR_ANCHORS = {
-  Cobb430Y: { 0: 0, 7: 0.8, 14: 0.95, 21: 1.2, 28: 1.38, 35: 1.51, 42: 1.62, 49: 1.72, 56: 1.85 },
-  Ross308: { 0: 0, 7: 0.8, 14: 0.96, 21: 1.22, 28: 1.4, 35: 1.54, 42: 1.65, 49: 1.75, 56: 1.88 },
-};
-function standardFCR(breed, day) {
-  const anchors = FCR_ANCHORS[breed] || FCR_ANCHORS.Cobb430Y;
-  const days = Object.keys(anchors).map(Number).sort((a, b) => a - b);
-  const d = Math.max(0, Math.min(day, days[days.length - 1]));
-  for (let i = 0; i < days.length - 1; i++) {
-    const a = days[i], b = days[i + 1];
-    if (d >= a && d <= b) {
-      const t = b === a ? 0 : (d - a) / (b - a);
-      return Math.round((anchors[a] + t * (anchors[b] - anchors[a])) * 100) / 100;
-    }
-  }
-  return anchors[days[days.length - 1]];
-}
-function expectedFeedPerBird(breed, fromDay, toDay) {
-  let total = 0;
-  for (let d = Math.max(1, fromDay); d <= toDay; d++) {
-    const gain = Math.max(0, getExpectedWeight(breed, d).mixed - getExpectedWeight(breed, d - 1).mixed);
-    total += gain * 1.55 + 0.01;
-  }
-  return total;
-}
 function epefScore(livabilityPct, avgKg, ageDays, fcr) {
   if (!livabilityPct || !avgKg || !ageDays || !fcr || fcr <= 0) return null;
   return Math.round(((livabilityPct * avgKg) / (ageDays * fcr)) * 100 * 10) / 10;
