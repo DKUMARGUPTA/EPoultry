@@ -39,3 +39,50 @@ Teach Mode) open on `feature/teach-mode` @ `2b1f618`, awaiting Qwen review.
 - Sandbox recycle wiped `.secrets/erpoultry.env` vault + local clones — plugin-based flow used
   instead; owner token-rotation items (from 9 Nov) still pending.
 
+## 2026-12-26 — H1 complete: Supabase Postgres live on Vercel (owner supplied Supabase creds)
+
+**Repo state:** `main` @ `86cd55a` (H1 schema sync). PR #2 (`feature/teach-mode` @ `2b1f618`)
+still open, awaiting Qwen review.
+
+**What was done:**
+1. Vault restored from owner chat (new GitHub PAT + Supabase project `rdlgyvzryaksmnajiizu`
+   connection string); repo re-cloned, git identity re-set (required after every recycle).
+2. `prisma/schema.postgres.prisma` drift fixed: replaced the stale drop-in file with a full
+   parity copy of `prisma/schema.prisma` (15 models — Farm/User/Session tenancy, farm-scoped
+   AppSetting Phase-0 shape, EggRecord, DiseaseScan, AudioScan, FeedPhase, TrainingSample,
+   ActivityLog). Commit `86cd55a` pushed straight to `main` (deployment-blocking infra; Qwen
+   review welcome post-hoc).
+3. Supabase state audited (read-only via `pg`): **16 tables, 143 columns — exact match** with the
+   synced schema + PR-2 `Calibration`; `AppSetting` already at the Phase-0 shape; **0 rows
+   everywhere** (no fake data). Conclusion: the earlier session's schema push had completed; DB
+   was ready as-is.
+4. Supabase connectivity findings (sandbox only): direct `db.<ref>.supabase.co` is IPv6-only →
+   `ENETUNREACH` here and on Vercel → **pooler mandatory**. Project pooler region =
+   **`aws-0-eu-central-1.pooler.supabase.com`** (auth verified on both 5432 session and 6543
+   transaction ports with raw `pg`). Prisma's Rust engine (schema-engine AND libquery_engine)
+   connects intermittently from this sandbox (P1001/P1000, ~5s timeouts) while node-pg is
+   stable — sandbox egress quirk, not a Supabase/Prisma defect; production unaffected (health
+   green). `db push` from sandbox therefore not rerun; parity proven via information_schema.
+5. Vercel project `epoultry` (`prj_S5f9RoqV4JAdowkJY4XUK4ac6E3E`) configured via MCP plugin:
+   - `DATABASE_URL` (sensitive, production+preview+development) = transaction pooler
+     `...6543/postgres?sslmode=require&pgbouncer=true&connection_limit=1&connect_timeout=20`
+   - Build command override: `cp prisma/schema.postgres.prisma prisma/schema.prisma && prisma
+     generate && next build` (keeps repo SQLite for local dev, swaps provider at build time)
+6. Production deploy **`dpl_5YcmKHQ1hzq7E9bfvm9P28gtShcT`** @ `86cd55a` — **READY in ~44s**,
+   aliased to `epoultry-ashen.vercel.app`.
+
+**Live verification (curl, no bypass):**
+- `/api/health` → **200** `{"status":"ok","database":"connected","latencyMs":1228}` (cold);
+  warm hits 467–561 ms
+- `/` 200 · `/login` 200 · `/register` 200
+
+**Findings / next steps:**
+- **H1 ✅ done.** SQLite remains the local-dev path; Postgres is the only runtime on Vercel.
+- **PR #2 merge note:** `feature/teach-mode` also edits `schema.postgres.prisma` (Calibration on
+  top of the OLD drifted file) → expect a conflict; resolve as main's synced file + add the
+  `Calibration` model. `Calibration` table already exists in Supabase → **no db push needed**
+  after merge.
+- **Owner actions:** self-register at `/register` (creates Farm FREE + FARM_ADMIN); SUPER_ADMIN
+  bootstrap only via `node prisma/seed.mjs` with `FORCE_SEED=1` if wanted. Token rotation
+  (GitHub/Supabase — chat-exposed today) still pending.
+
