@@ -12,7 +12,7 @@ export async function GET() {
       database: 'connected',
       latencyMs: Date.now() - started,
       app: 'EPoultry (TaulCam)',
-      version: '7.0.0',
+      version: '7.1.0',
       time: new Date().toISOString(),
     });
   } catch (e) {

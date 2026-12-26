@@ -24,6 +24,9 @@ export default function AnalyzerClient({ flockOptions, initial }) {
   const [drag, setDrag] = useState(false);
   const [breedSuggest, setBreedSuggest] = useState(null);
   const [contribMsg, setContribMsg] = useState('');
+  const [calWeights, setCalWeights] = useState({});
+  const [calMsg, setCalMsg] = useState('');
+  const [calBusy, setCalBusy] = useState(false);
 
   const fileRef = useRef(null);
   const cvRef = useRef(null);
@@ -154,8 +157,10 @@ export default function AnalyzerClient({ flockOptions, initial }) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Analysis failed');
       setResult(data);
+      setCalMsg('');
+      setCalWeights({});
       log(`   Engine: ${data.engine} · confidence: ${data.confidence}`, setLogs);
-      log(`   Birds: ${data.count} · avg ${data.avgWeight} kg · uniformity ${data.uniformity ?? '—'}% · risk ${data.riskLevel}`, setLogs);
+      log(`   Birds: ${data.count} · ${data.showKg === false ? 'demo mode — no kg until calibrated' : `avg ${data.avgWeight} kg`} · uniformity ${data.uniformity ?? '—'}% · risk ${data.riskLevel}`, setLogs);
       if (data.saved) log(`   💾 Saved to database`, setLogs);
       drawOverlay(data);
     } catch (e) {
@@ -185,10 +190,12 @@ export default function AnalyzerClient({ flockOptions, initial }) {
         ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
         lx = cx - r; ly = cy - r;
       } else continue;
-      ctx.fillStyle = 'rgba(0,0,0,.72)';
-      ctx.fillRect(Math.max(0, lx), Math.max(0, ly - 15), 54, 13);
-      ctx.fillStyle = '#fff'; ctx.font = '10px sans-serif';
-      ctx.fillText(`${b.weight}kg`, Math.max(0, lx) + 2, Math.max(9, ly - 4));
+      if (b.weight != null) {
+        ctx.fillStyle = 'rgba(0,0,0,.72)';
+        ctx.fillRect(Math.max(0, lx), Math.max(0, ly - 15), 54, 13);
+        ctx.fillStyle = '#fff'; ctx.font = '10px sans-serif';
+        ctx.fillText(`${b.weight}kg`, Math.max(0, lx) + 2, Math.max(9, ly - 4));
+      }
     }
   }
 
@@ -253,7 +260,51 @@ export default function AnalyzerClient({ flockOptions, initial }) {
   function retake() {
     baseRef.current = null; workRef.current = null; detRef.current = null;
     setImgReady(false); setResult(null); setSaveMsg(''); setBreedSuggest(null); setContribMsg('');
+    setCalWeights({}); setCalMsg('');
     if (fileRef.current) fileRef.current.value = '';
+  }
+
+  // --- Teach Mode (Phase 1): calibrate the selected flock from the last scan ---
+  // The fit only needs (area, weight) pairs of representative birds — take up
+  // to 5 birds spread across the detected size range.
+  const calBirds = (() => {
+    const birds = (result?.birds || []).filter((b) => b.areaPx > 0);
+    if (!birds.length) return [];
+    const sorted = [...birds].sort((a, b) => a.areaPx - b.areaPx);
+    const n = Math.min(5, sorted.length);
+    const picked = [];
+    const seen = new Set();
+    for (let i = 0; i < n; i++) {
+      const b = sorted[Math.round((i * (sorted.length - 1)) / Math.max(1, n - 1))];
+      if (!seen.has(b.id)) { seen.add(b.id); picked.push(b); }
+    }
+    return picked;
+  })();
+
+  async function submitCalibration() {
+    if (!flockId || calBusy) return;
+    const samples = calBirds
+      .map((b) => ({ areaPx: b.areaPx, weightKg: parseFloat(calWeights[b.id]) }))
+      .filter((s) => Number.isFinite(s.weightKg) && s.weightKg > 0);
+    if (samples.length < 3) {
+      setCalMsg('Enter scale weights for at least 3 birds (kg).');
+      return;
+    }
+    setCalBusy(true); setCalMsg('');
+    try {
+      const res = await fetch('/api/calibrate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ flockId, samples }) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Calibration failed');
+      setCalMsg(`${data.message} (R² = ${data.rSquared})`);
+      log(`   🎓 Teach Mode: ${data.status} — R² ${data.rSquared} · ${data.sampleCount} weighed birds`, setLogs);
+      if (data.status === 'calibrated') {
+        setCalMsg('Calibrated — re-running the scan with real weights…');
+        setTimeout(() => analyze(), 400);
+      }
+    } catch (e) {
+      setCalMsg(e.message);
+    }
+    setCalBusy(false);
   }
 
   const riskClass = result?.riskLevel === 'High' ? 'bad' : result?.riskLevel === 'Medium' ? 'warn' : result?.riskLevel === 'Low' ? 'good' : 'grey';
@@ -347,9 +398,18 @@ export default function AnalyzerClient({ flockOptions, initial }) {
           <h3>Results
             <span className="hright">
               <span className="chip purple">{result.engine}</span>
+              {result.rSquared != null && <span className="chip blue">R² {result.rSquared}</span>}
+              {result.showKg === false && <span className="chip amber">demo mode — no kg</span>}
               <span className={`chip ${result.confidence === 'high' ? 'green' : result.confidence === 'medium' ? 'amber' : 'red'}`}>{result.confidence} confidence</span>
             </span>
           </h3>
+
+          {result.showKg === false && (
+            <div className="warning mt8">
+              <b>{result.message || 'Calibration required. Weigh 3-5 birds first.'}</b>{' '}
+              Bird counts and relative uniformity are shown — kg weights unlock with the Teach Mode card below.
+            </div>
+          )}
 
           {result.count === 0 ? (
             <div className="warning">No birds detected. Try a brighter top-down photo with clear contrast between birds and litter.</div>
@@ -357,14 +417,14 @@ export default function AnalyzerClient({ flockOptions, initial }) {
             <>
               <div className="stats">
                 <div className="stat"><div className="v">{result.count}</div><div className="l">Birds in Sample</div></div>
-                <div className="stat good"><div className="v">{result.avgWeight}</div><div className="l">Est. Avg (kg)</div></div>
+                <div className="stat good"><div className="v">{result.showKg === false ? '—' : result.avgWeight}</div><div className="l">Est. Avg (kg)</div></div>
                 <div className="stat grey"><div className="v">{result.expectedKg}</div><div className="l">Expected (kg)</div></div>
                 <div className={`stat ${result.uniformity >= 80 ? 'good' : result.uniformity >= 65 ? 'warn' : 'bad'}`}><div className="v">{result.uniformity ?? '—'}%</div><div className="l">Uniformity (±10%)</div></div>
                 <div className="stat"><div className="v">{result.cvPercent ?? '—'}%</div><div className="l">CV</div></div>
                 <div className="stat warn"><div className="v">{result.smallCount}</div><div className="l">Small &lt;85%</div></div>
                 <div className="stat bad"><div className="v">{result.criticalCount}</div><div className="l">Critical &lt;70%</div></div>
                 <div className={`stat ${riskClass}`}><div className="v">{result.riskLevel}</div><div className="l">Mortality Risk</div></div>
-                <div className="stat grey"><div className="v">{result.minWeight}–{result.maxWeight}</div><div className="l">Range (kg)</div></div>
+                <div className="stat grey"><div className="v">{result.showKg === false ? '—' : `${result.minWeight}–${result.maxWeight}`}</div><div className="l">Range (kg)</div></div>
               </div>
 
               <div className="note">
@@ -383,19 +443,59 @@ export default function AnalyzerClient({ flockOptions, initial }) {
                 </div>
               )}
 
-              {!result.saved && (
+              {!result.saved && result.showKg !== false && (
                 <div className="row mt12 no-print">
                   <button className="btn b-blue" onClick={saveTo} disabled={!flockId}>Save to Flock</button>
                   {!flockId && <span className="muted">Select a flock above to save this analysis</span>}
                 </div>
               )}
               {result.saved && <div className="successbox mt8">Saved to database — visible on the flock page and dashboard.</div>}
-              <div className="row mt8 no-print">
-                <button className="btn b-green sm" onClick={contributeSample}>✓ Weights verified — contribute to training</button>
-                {contribMsg && <span className="muted" style={{ alignSelf: 'center' }}>{contribMsg}</span>}
-              </div>
+              {result.showKg !== false && (
+                <div className="row mt8 no-print">
+                  <button className="btn b-green sm" onClick={contributeSample}>✓ Weights verified — contribute to training</button>
+                  {contribMsg && <span className="muted" style={{ alignSelf: 'center' }}>{contribMsg}</span>}
+                </div>
+              )}
             </>
           )}
+        </div>
+      )}
+
+      {result && result.birds?.length > 0 && flockId && (
+        <div className="card">
+          <h3>Teach Mode — calibrate this flock <span className="chip grey">weigh 3-5 birds on a scale</span></h3>
+          <p className="muted" style={{ fontSize: 12 }}>
+            Weigh the same birds on a scale (kg), enter each weight against its detected bird below, and save.
+            Keep the camera distance similar between calibration and scans. One calibration per flock —
+            re-calibrate anytime; the new fit replaces the old one.
+          </p>
+          <div className="tblwrap">
+            <table className="tbl">
+              <thead><tr><th>Bird</th><th>Detected area (px)</th><th>Scale weight (kg)</th></tr></thead>
+              <tbody>
+                {calBirds.map((b) => (
+                  <tr key={b.id}>
+                    <td>{b.id}</td>
+                    <td>{b.areaPx}</td>
+                    <td>
+                      <input
+                        type="number" step="0.01" min="0.1" max="10" style={{ width: 110 }}
+                        placeholder="e.g. 1.35"
+                        value={calWeights[b.id] || ''}
+                        onChange={(e) => setCalWeights({ ...calWeights, [b.id]: e.target.value })}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="row mt8 no-print">
+            <button className="btn b-teal sm" onClick={submitCalibration} disabled={calBusy}>
+              {calBusy ? 'Saving calibration…' : 'Save calibration'}
+            </button>
+            {calMsg && <span className="muted" style={{ alignSelf: 'center' }}>{calMsg}</span>}
+          </div>
         </div>
       )}
 

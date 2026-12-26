@@ -1,6 +1,6 @@
 {
   "name": "taulcam-platform",
-  "version": "7.0.0",
+  "version": "7.1.0",
   "private": true,
   "description": "TaulCam — World-class poultry flock management platform with AI photo analysis",
   "scripts": {

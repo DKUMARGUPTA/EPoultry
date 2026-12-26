@@ -92,6 +92,7 @@ model Flock {
   diseaseScans DiseaseScan[]
   audioScans   AudioScan[]
   trainingSamples TrainingSample[]
+  calibration Calibration?
   @@index([farmId])
   @@index([shedId])
 }
@@ -242,6 +243,24 @@ model TrainingSample {
   age       Int?
   source    String   @default("analyzer") // analyzer | manual
   createdAt DateTime @default(now())
+  @@index([flockId])
+}
+
+// Teach mode: per-flock weight calibration (areaPx -> kg fit; replaces demo mode)
+model Calibration {
+  id              Int      @id @default(autoincrement())
+  flockId         Int
+  flock           Flock    @relation(fields: [flockId], references: [id], onDelete: Cascade)
+  refPixelsPerCm  Float? // optional reference marker scale (pixels per cm)
+  samples         String // JSON: [{areaPx: number, weightKg: number}]
+  k               Float
+  alpha           Float
+  rSquared        Float
+  sampleCount     Int
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([flockId])
   @@index([flockId])
 }
 

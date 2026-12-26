@@ -25,6 +25,13 @@ export async function POST(req) {
   const p = body.payload;
   if (!p.count) return Response.json({ error: 'Nothing to save — no birds detected' }, { status: 400 });
 
+  // Teach Mode (audit C1): demo-mode scans carry NO real weights — persisting
+  // them would write bogus weight rows and poison weight trends. The flock
+  // must be calibrated first; only calibrated/external scans are recordable.
+  if (p.showKg === false || p.avgWeight == null) {
+    return Response.json({ error: 'This scan has no calibrated weights (demo mode). Calibrate the flock — weigh 3-5 birds — then save a calibrated scan.' }, { status: 400 });
+  }
+
   // Audit H5 hardening: the client payload is untrusted — clamp every number
   // to plausible broiler ranges before persisting (keeps a malicious client
   // from injecting absurd weights/counts into analytics and training data).
