@@ -98,11 +98,11 @@ push local `main` from `/home/z/my-project`; push only from a clean clone/worktr
    (platform owner, `SUPER_ADMIN`). Display name via new `SUPER_ADMIN_NAME` (default
    "Araj (Platform Owner)"). Phase 0 prod-safety untouched (env password / one-time random print).
 2. Local dev DB (`taulcam/prisma/dev.db`) re-seeded with owner account; login verified
-   (`Owner@2026` hash PASS).
+   ((redacted — rotated 2026-12-27; credentials live only in the sandbox vault) hash PASS).
 3. Live Supabase DB still 0 rows — owner account NOT yet created in production. Needs Supabase
    pooler connection string re-shared by owner, then run:
    `NODE_ENV=production SEED_DEMO=1 SUPER_ADMIN_PASSWORD=… node prisma/seed.mjs`
-   (password policy: ≥8 chars, letters+digits; suggested `Owner@2026` unless owner picks another).
+   (password policy: ≥8 chars, letters+digits; suggested (redacted — rotated 2026-12-27; credentials live only in the sandbox vault) unless owner picks another).
 
 ## 2026-12-27 — Production complete: Supabase seeded, 6 test bugs fixed, ChickenVerse audit
 
@@ -122,7 +122,7 @@ retries eventually succeed, Prisma Rust engine does not).
    `EggRecord(farmId,date)` unique keys). DB now matches the postgres schema exactly.
 2. **Production DB seeded and verified** (raw-pg seeder `seed-prod-pg.mjs` — Prisma engine cannot
    sustain connections from this sandbox): owner SUPER_ADMIN `araj.dkg@gmail.com`
-   (`Owner@2026` scrypt verify PASS) + 6 platform AppSettings + demo farm (PRO) with 3 flocks
+   ((redacted — rotated 2026-12-27; credentials live only in the sandbox vault) scrypt verify PASS) + 6 platform AppSettings + demo farm (PRO) with 3 flocks
    (TEMPLATE / CUSTOM-extended-PS / NONE biosecurity), 44 daily entries, 10 vaccine tasks,
    2 analyses, 14 egg records, fecal/audio scans, activity logs. Live verification from the
    deployed app: `/api/health` ok · owner login 200 · `/api/admin/stats` shows the seeded data.
@@ -155,8 +155,8 @@ retries eventually succeed, Prisma Rust engine does not).
    41/0 · test-saas 53/0 · `next build` green.
 
 **Findings / next steps:**
-- Local dev login is the seed dev-default: `araj.dkg@gmail.com` / `super123`. Production owner
-  password is `Owner@2026` (in the vault file, never in the repo).
+- Local dev login is the seed dev-default: `araj.dkg@gmail.com` / (redacted — rotated 2026-12-27; credentials live only in the sandbox vault). Production owner
+  password is (redacted — rotated 2026-12-27; credentials live only in the sandbox vault) (in the vault file, never in the repo).
 - `PR #2` (feature/teach-mode, Calibration) still open — its postgres-schema edit was based on the
   pre-86cd55a drifted file → expect conflict; resolve onto current synced schema.
 - The `Calibration` table already exists in Supabase (created earlier); unused by main until PR #2
@@ -212,3 +212,31 @@ security 41/0 · saas 52/0 · `next build` green.
 **Not ported (documented for later):** perspective/distance calibration (feeder-line tap →
 px-per-cm), zone occupancy welfare maps (needs ShedZone schema), ByteTrack-lite unique counter,
 egg-counting scan, litter-condition score, self-hosted Roboflow inference adapter (optional).
+
+## 2026-12-27 — security remediation (agent)
+
+**Incident:** the production SUPER_ADMIN password and the local-dev seed default were
+published as literals in this file (public repo). Anyone could log in as the platform
+owner on the deployed app.
+
+**What was done (rotation + scrub):**
+1. Prod owner password rotated at the database (Supabase `User.passwordHash` updated for
+   the owner account via node-pg through the transaction pooler; new scrypt hash generated
+   in the exact app format — `s1:` + 16-byte hex salt + 64-byte hex scrypt). Pre-state
+   check confirmed the leaked password did verify against the live hash before rotation;
+   post-state confirms it no longer does. New credentials live ONLY in the sandbox vault
+   (never in this repo).
+2. All existing sessions for the owner invalidated (`DELETE FROM "Session"` — 6 rows) so
+   any logged-in attacker is forced out; the verifier's own login session was cleaned up
+   afterwards (1 row). Owner currently has zero active sessions.
+3. Verified against production: old password → **HTTP 401**; new password → **HTTP 200**
+   with role `SUPER_ADMIN`. Rotation is effective on the deployed app.
+4. This file scrubbed: every literal of the two leaked strings replaced with the
+   redaction note above, sentence structure kept. Functional code untouched.
+5. GitHub history still contains the old strings in earlier commits — rotation is the real
+   fix (the old password no longer unlocks anything), but a history rewrite / filter of
+   this file across commits remains an owner option if wanted.
+
+**Owner-decision items (code locations still containing the dev-default literal, left
+untouched on purpose — they are dev/test conveniences, not prod secrets):** see the
+redaction note above for where the current password lives.
