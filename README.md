@@ -1,3 +1,5 @@
+[![CI](https://github.com/DKUMARGUPTA/EPoultry/actions/workflows/ci.yml/badge.svg)](https://github.com/DKUMARGUPTA/EPoultry/actions/workflows/ci.yml)
+
 # EPoultry (TaulCam) — AI-Powered Poultry Farm Management Platform
 
 World-class poultry flock management: AI weight analysis from photos, fecal disease screening, audio health scans, running-batch playbook, weather advisories, FCR & cost analytics, vaccination programs, egg records, PDF reports — on a multi-tenant SaaS foundation.

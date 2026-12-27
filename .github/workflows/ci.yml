@@ -1,0 +1,80 @@
+# CI — build gate for EPoultry (TaulCam).
+#
+# Why this exists: commit 9fd19b6 introduced a syntax error that broke `next build`
+# and was only caught when the Vercel deploy failed. This workflow runs the repo's
+# own DB-free suites plus a production build on every push/PR so the breakage is
+# caught at the commit, not at deploy time.
+#
+# Suite selection mirrors scripts/test-all.sh, minus the lanes that need a running
+# server + database (see "Intentionally excluded" below).
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    name: Schema parity + DB-free suites + build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 20 (with npm cache)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      # postinstall already runs this; keep the explicit step so a future
+      # postinstall change can never silently break Prisma client generation.
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      # SQLite (prisma/schema.prisma) vs Postgres (prisma/schema.postgres.prisma)
+      # must never drift — prod runs the Postgres variant.
+      - name: Schema parity check
+        run: bash scripts/check-schema-parity.sh
+
+      # ---- DB-free suites (safe in CI: no server, no database required) ----
+      - name: Unit — math & engine
+        run: node scripts/test-math.mjs
+
+      - name: Engine pins — CV detection baseline
+        run: node scripts/test-engine.mjs
+
+      - name: Image quality gate pins
+        run: node scripts/test-image-quality.mjs
+
+      - name: Blob split v2 pins
+        run: node scripts/test-blob-split.mjs
+
+      - name: Fecal classifier eval
+        run: node scripts/test-fecal-eval.mjs
+
+      - name: LOFO held-out validation
+        run: node scripts/test-engine-lofo.mjs
+
+      # Production build with a throwaway SQLite file DB (Next.js build itself
+      # does not touch the DB, but Prisma client generation needs a datasource).
+      - name: Next.js build
+        run: npx next build
+        env:
+          DATABASE_URL: file:./ci-build.db
+
+      # Intentionally excluded from CI — these suites need a running prod server
+      # + seeded database (see scripts/test-all.sh lanes 5-6):
+      #   - scripts/test-saas.sh
+      #   - scripts/functional-smoke.sh
+      #   - scripts/security-smoke.sh
+      #   - scripts/test-phase0-fixes.mjs
+      #   - scripts/test-practices.mjs
+      #   - scripts/test-teach-mode.mjs (removed from main at fafa1ca; listed for completeness)
