@@ -240,3 +240,43 @@ owner on the deployed app.
 **Owner-decision items (code locations still containing the dev-default literal, left
 untouched on purpose — they are dev/test conveniences, not prod secrets):** see the
 redaction note above for where the current password lives.
+
+## 2026-12-27 — multi-agent round: verification + PR #2 rebase prep + CV-0 demo
+
+**Repo state:** main @ `145a691` · PR #2 rebased to `b4f0693` (open, mergeable, CI green).
+
+**Four parallel agents ran; every claim independently re-verified (live login curls,
+DB queries via node-pg, suite re-runs, `next build`):**
+1. **Security rotation** (`145a691`, entry above) — cross-verified from a separate
+   session: leaked literal → **401**, vault credential → **200** (SUPER_ADMIN);
+   this file contains no credential literals.
+2. **CI gate** (`ba798c4`) — `.github/workflows/ci.yml`: schema parity + DB-free suites +
+   `next build` on every push/PR. Runs: success on `ba798c4`, `145a691`, and the rebased
+   PR branch. (Born from the `9fd19b6` deploy-time breakage: breakage now caught at commit.)
+3. **CV-0 demo** — `download/cv0-bird-count-demo.html` (static page, onnxruntime-web
+   bird-counting prototype, responsive). Ultralytics research complete: YOLO11/26 lineup
+   (YOLO11n = 2.6M params, ~13MB ONNX, GPU ~2.8ms), COCO has a `bird` class (no
+   `chicken`), dense-barn fine-tune needed (500–2000 labeled farm frames), published
+   dead-bird detection mAP@50 0.983. **AGPL-3.0 license decision pending** before any
+   YOLO code lands here.
+4. **PR #2 prep** (fresh clean clone; the leftover `wp-pr2` worktree was a contaminated
+   parent-repo worktree and unusable): `feature/teach-mode` rebased `2b1f618` → `b4f0693`
+   — one feature commit on top of `145a691`. The old head's server-page tenancy commit
+   replayed empty (main's audit `9fd19b6` already fixed those pages via `scopeWhere`/
+   opaque-404) and was dropped as zero-diff. Conflicts resolved: both prisma schemas took
+   main's version + `Calibration` model added to both (parity OK); `lib/engine.js` kept
+   split-v2 verbatim with calibration gating re-applied; package.json auto-merged.
+   Branch battery: teach 49/49 · math 37/37 · golden 34/1.24 · blob 13/13 · IQ 16/16 ·
+   fecal 62/62 · LOFO PASS · parity OK · phase0 27/27 · practices 38/38 · security 41/41 ·
+   functional 20/20 · saas 52/52 · build green (`/api/calibrate` in route table).
+   PR #2: open, **mergeable: true**, CI success on the branch.
+
+**Findings / next steps:**
+- PR #2 is one-click mergeable — owner decision; Vercel auto-deploy picks it up; **no db
+  push needed after merge** (the `Calibration` table already exists in Supabase).
+- Ultralytics **AGPL-3.0** decision (Enterprise License / separate open service /
+  alternatives) before any YOLO integration.
+- GitHub PAT + Supabase DB password still chat-exposed — rotation pending; vault file
+  makes rotation one-place.
+- EPoultry git work ONLY from clean clones — `/home/z/my-project/worktrees/wp-*` are
+  contaminated parent-repo worktrees (confirmed via UUID history).
