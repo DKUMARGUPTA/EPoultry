@@ -1,5 +1,6 @@
 'use client';
 
+import { breedName } from '@/lib/growth';
 import { useRouter } from 'next/navigation';
 import { IcPrint } from './icons';
 
@@ -12,7 +13,7 @@ export default function ReportPicker({ flocks, selected }) {
           <label>Select flock</label>
           <select value={String(selected || '')} onChange={(e) => e.target.value && router.push(`/reports?flockId=${e.target.value}`)}>
             <option value="">— choose a flock —</option>
-            {flocks.map((f) => <option key={f.id} value={f.id}>{f.code} · {f.breed === 'Cobb430Y' ? 'Cobb 430 Y' : 'Ross 308'} · {f.status}</option>)}
+            {flocks.map((f) => <option key={f.id} value={f.id}>{f.code} · {breedName(f.breed)} · {f.status}</option>)}
           </select>
         </div>
       </div>

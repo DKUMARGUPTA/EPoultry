@@ -92,7 +92,7 @@ export function FeedProgramEditor({ flockId, programIsPreset }) {
               {rows.length > 1 && <button className="btn b-ghost sm" onClick={() => setRows(rows.filter((_, x) => x !== i))}>✕</button>}
             </div>
           ))}
-          {rows.length < 6 && <button className="btn b-ghost sm" onClick={() => setRows([...rows.slice(0, -1).map((r, i) => ({ ...r, last: false, days: r.days ?? 10 })), { feedType: 'Finisher', days: null, name: '', note: '', last: true }])}>+ Add phase</button>}
+          {rows.length < 6 && <button className="btn b-ghost sm" onClick={() => setRows([...rows.map((r) => ({ ...r, last: false })), { feedType: 'Finisher', days: null, name: '', note: '', last: true }])}>+ Add phase</button>}
           <div className="row" style={{ marginTop: 8 }}>
             <button className="btn b-green sm" disabled={busy} onClick={() => save({ phases: rows })}>{busy ? 'Saving…' : 'Save Program'}</button>
             <button className="btn b-ghost sm" disabled={busy} onClick={() => setRows(null)}>Cancel</button>

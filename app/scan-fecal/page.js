@@ -21,7 +21,7 @@ export default async function ScanFecalPage() {
 
   return (
     <>
-      <div className="page-title">Poop Scan — Disease Screening</div>
+      <h1 className="page-title">Poop Scan — Disease Screening</h1>
       <div className="page-sub">
         Photo-based fecal screening for Coccidiosis, Salmonella and Newcastle disease — trained on PCR-verified farm data
         (HF fecal-health taxonomy). Screen today&apos;s droppings in seconds, catch outbreaks early.

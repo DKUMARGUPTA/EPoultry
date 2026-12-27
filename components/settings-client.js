@@ -45,20 +45,30 @@ export default function SettingsClient({ initial, role = 'FARM_ADMIN' }) {
     setBusy(true); setMsg('');
     // Only send keys this role is allowed to write — the server enforces the
     // same split (platform AI keys = SUPER_ADMIN, farm keys = FARM_ADMIN).
+    // Audit F-06: a farmless SUPER_ADMIN previously sent farm keys too and the
+    // server 400'd the whole save — AI settings could never be stored.
     const payload = isSuperAdmin
-      ? { ...form }
+      ? {
+          aiProvider: form.aiProvider, aiEndpoint: form.aiEndpoint, aiModel: form.aiModel,
+          aiTimeoutMs: form.aiTimeoutMs, aiFecalEndpoint: form.aiFecalEndpoint, aiAudioEndpoint: form.aiAudioEndpoint,
+        }
       : { farmCity: form.farmCity, farmLat: form.farmLat, farmLon: form.farmLon };
     const res = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    const data = await res.json().catch(() => ({}));
     setBusy(false);
-    setMsg(res.ok ? 'Settings saved.' : 'Save failed.');
+    setMsg(res.ok ? 'Settings saved.' : (data.error || 'Save failed.'));
     router.refresh();
   }
 
   async function test() {
     setTestMsg({ ok: null, message: 'Testing…' });
-    const res = await fetch('/api/settings/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: form.aiEndpoint }) });
-    const data = await res.json();
-    setTestMsg(data);
+    try {
+      const res = await fetch('/api/settings/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: form.aiEndpoint }) });
+      const data = await res.json().catch(() => ({ ok: false, message: 'Unexpected server response' }));
+      setTestMsg(data);
+    } catch {
+      setTestMsg({ ok: false, message: 'Network error — try again.' });
+    }
   }
 
   async function contribute() {
@@ -165,7 +175,11 @@ cd engine-service && uvicorn server:app --host 127.0.0.1 --port 8001`}</pre>
           <div className="field"><label>Latitude (optional)</label><input value={form.farmLat} onChange={set('farmLat')} placeholder="17.385" /></div>
           <div className="field"><label>Longitude (optional)</label><input value={form.farmLon} onChange={set('farmLon')} placeholder="78.4867" /></div>
           <button className="btn b-ghost" style={{ alignSelf: 'flex-end' }} onClick={useMyLocation}>Detect</button>
+          {/* Audit F2: the only save button used to live in the SUPER_ADMIN AI card —
+              farm users could edit location but had no way to persist it. */}
+          <button className="btn b-blue" style={{ alignSelf: 'flex-end' }} onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save Settings'}</button>
         </div>
+        {msg && <div className="muted mt8" style={{ fontSize: 12 }}>{msg}</div>}
       </div>
 
       <div className="card">

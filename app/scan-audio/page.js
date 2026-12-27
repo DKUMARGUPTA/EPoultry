@@ -21,7 +21,7 @@ export default async function ScanAudioPage() {
 
   return (
     <>
-      <div className="page-title">Audio Health Scan</div>
+      <h1 className="page-title">Audio Health Scan</h1>
       <div className="page-sub">
         Sound-based early warning — measure flock stress from squawks, panic bursts and respiratory rattling, straight from your phone mic.
       </div>

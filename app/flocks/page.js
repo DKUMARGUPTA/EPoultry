@@ -5,7 +5,7 @@ import { SectionCard, StatusChip, RiskChip, Empty } from '@/components/charts';
 import FlockForm from '@/components/flock-form';
 import { num, kg, pct, fmtDate, flockDayNumber } from '@/lib/format';
 import { redirect } from 'next/navigation';
-import { getSessionUser } from '@/lib/auth';
+import { getSessionUser, scopeWhere } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,15 +14,16 @@ export default async function Flocks() {
   if (!user) redirect('/login');
   const [flocks, sheds] = await Promise.all([
     db.flock.findMany({
+      where: scopeWhere(user), // audit DB-01: farm-scoped only
       orderBy: { createdAt: 'desc' },
       include: { shed: true, entries: { orderBy: { dayNumber: 'desc' } }, analyses: { orderBy: { createdAt: 'desc' }, take: 1 } },
     }),
-    db.shed.findMany({ orderBy: { id: 'asc' } }),
+    db.shed.findMany({ where: scopeWhere(user), orderBy: { id: 'asc' } }),
   ]);
 
   return (
     <>
-      <div className="page-title">Flocks</div>
+      <h1 className="page-title">Flocks</h1>
       <div className="page-sub">Every batch from placement to harvest — weight, mortality and health in one place</div>
 
       <SectionCard title="Start a new flock" right={<span className="muted">feed phases & vaccine program set per your practice</span>}>

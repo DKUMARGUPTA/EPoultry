@@ -26,7 +26,8 @@ export async function POST(req) {
   const date = new Date(body.date);
   if (isNaN(date.getTime())) return Response.json({ error: 'Invalid date' }, { status: 400 });
 
-  const record = await db.eggRecord.create({
+  const record = try {
+    await db.eggRecord.create({
     data: {
       farmId: user.farmId,
       date,
@@ -39,6 +40,12 @@ export async function POST(req) {
       notes: body.notes?.trim() || null,
     },
   });
+  } catch (e) {
+    if (e?.code === 'P2002') {
+      return Response.json({ error: "An egg record for this date already exists — edit it instead" }, { status: 409 }); // audit DB-11
+    }
+    throw e;
+  }
   await logActivity({ farmId: user.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name, action: 'egg.add', detail: `${record.collected} eggs collected` });
   return Response.json(record, { status: 201 });
 }

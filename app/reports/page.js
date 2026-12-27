@@ -1,20 +1,23 @@
 import { db } from '@/lib/db';
-import { getSessionUser } from '@/lib/auth';
+import { getSessionUser, scopeWhere, canAccessFarm } from '@/lib/auth';
 import { getExpectedWeight, breedName } from '@/lib/growth';
 import { computeFlockPerformance } from '@/lib/performance';
 import { LineChart } from '@/components/charts';
 import ReportPicker from '@/components/report-picker';
 import { ShareWhatsApp, PrintButton } from '@/components/export-tools';
 import { num, fmtDate, flockDayNumber, kg } from '@/lib/format';
-import { redirect } from 'next/navigation';
+import { redirect, notFound } from 'next/navigation';
 
 export const dynamic = 'force-dynamic';
 
 export default async function Reports({ searchParams }) {
   const sp = await searchParams;
+  const user = await getSessionUser();
+  if (!user) redirect('/login');
   const flockId = sp.flockId ? parseInt(sp.flockId) : null;
 
-  const flocks = await db.flock.findMany({ orderBy: { createdAt: 'desc' } });
+  // Audit DB-01: resolve the session BEFORE any query and scope every read.
+  const flocks = await db.flock.findMany({ where: scopeWhere(user), orderBy: { createdAt: 'desc' } });
   const flock = flockId
     ? await db.flock.findUnique({
         where: { id: flockId },
@@ -27,10 +30,13 @@ export default async function Reports({ searchParams }) {
       })
     : null;
 
+  // Audit DB-01: opaque not-found for another farm's flock.
+  if (flock && !canAccessFarm(user, flock.farmId)) notFound();
+
   if (!flock) {
     return (
       <>
-        <div className="page-title">Reports</div>
+        <h1 className="page-title">Reports</h1>
         <div className="page-sub">Professional flock report — print it, save as PDF, or share the summary on WhatsApp.</div>
         <ReportPicker flocks={flocks} selected={null} />
         <div className="card"><div className="empty">Pick a flock above to build its report.</div></div>
@@ -38,8 +44,6 @@ export default async function Reports({ searchParams }) {
     );
   }
 
-  const user = await getSessionUser();
-  if (!user) redirect('/login');
   const farmName = user?.farm?.name || 'TaulCam Farm';
 
   const entriesAsc = flock.entries;

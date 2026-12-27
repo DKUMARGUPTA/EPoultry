@@ -4,10 +4,12 @@
 // rule engine: THI bands, brooding targets, monsoon/cold protocols).
 import { db } from '@/lib/db';
 import { requireUser, scopeWhere } from '@/lib/auth';
+import { rateLimit, tooManyRequests, clientIp } from '@/lib/rate-limit';
 import { getSettings } from '@/lib/settings';
 import { buildAdvisories, calcTHI, thiRisk, weatherLabel, RISK_LABEL } from '@/lib/weather';
 import { breedName } from '@/lib/growth';
 import { phaseForDay } from '@/lib/feed';
+import { flockDayNumber } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +17,7 @@ const WX_TTL = 10 * 60 * 1000; // 10 min forecast cache
 const GEO_TTL = 24 * 60 * 60 * 1000; // 24 h geocode cache
 let wxCache = { key: '', at: 0, data: null };
 const geoCache = new Map();
+const GEO_CACHE_MAX = 300; // audit SEC-11: bounded geocode cache
 
 const WX_URL = 'https://api.open-meteo.com/v1/forecast';
 const GEO_URL = 'https://geocoding-api.open-meteo.com/v1/search';
@@ -39,6 +42,7 @@ async function geocode(name) {
     const g = j?.results?.[0];
     if (!g) return null;
     const out = { lat: g.latitude, lon: g.longitude, label: [g.name, g.admin1, g.country_code].filter(Boolean).join(', ') };
+    if (geoCache.size >= GEO_CACHE_MAX) geoCache.delete(geoCache.keys().next().value);
     geoCache.set(key, { ...out, at: Date.now() });
     return out;
   } catch {
@@ -139,6 +143,9 @@ export async function GET(req) {
   const { user, res } = await requireUser(req, 'FARMER');
   if (res) return res;
 
+  const rl = rateLimit(`wx:${clientIp(req)}`, 30, 60000); // audit SEC-11
+  if (!rl.allowed) return tooManyRequests(rl);
+
   const url = new URL(req.url);
   const qLat = num(url.searchParams.get('lat'));
   const qLon = num(url.searchParams.get('lon'));
@@ -169,12 +176,18 @@ export async function GET(req) {
     }
 
     const cacheKey = `${lat.toFixed(2)},${lon.toFixed(2)}`;
+    // Audit F-02: cache ONLY the location-neutral forecast (week/current/peak).
+    // The per-request, farm-scoped flock advisory payload is rebuilt below for
+    // every caller — the old code cached `flocks` inside the shared entry and
+    // leaked one farm's flock list to another farm within 1 km / 10 minutes.
+    let shaped;
     if (wxCache.key === cacheKey && Date.now() - wxCache.at < WX_TTL) {
-      return Response.json({ ...wxCache.data, cached: true });
+      shaped = wxCache.data;
+    } else {
+      const j = await fetchForecast(lat, lon);
+      shaped = shapeForecast(j);
+      wxCache = { key: cacheKey, at: Date.now(), data: shaped };
     }
-
-    const j = await fetchForecast(lat, lon);
-    const shaped = shapeForecast(j);
 
     const flocks = await db.flock.findMany({
       where: { status: 'ACTIVE', ...scopeWhere(user) },
@@ -182,9 +195,8 @@ export async function GET(req) {
       include: { feedPhases: true },
     });
 
-    const nowMs = Date.now();
     const flockOut = flocks.map((f) => {
-      const ageDays = Math.max(1, Math.floor((nowMs - new Date(f.startDate).getTime()) / 86400000) + 1);
+      const ageDays = Math.max(1, flockDayNumber(f.startDate)); // audit F-12: consistent day math
       const { phase } = phaseForDay(f.feedPhases, ageDays);
       const birdType = birdTypeOf(f.breed);
       const advisories = buildAdvisories(

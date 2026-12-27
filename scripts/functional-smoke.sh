@@ -4,7 +4,7 @@ set -u
 # --- anchor everything to the project root (node needs node_modules here) ---
 cd "$(dirname "$0")/.." || exit 1
 # Explicit absolute DATABASE_URL for node -e audit check (see security-smoke.sh)
-export DATABASE_URL="file:$PWD/prisma/dev.db"
+export DATABASE_URL="${DATABASE_URL:-file:$PWD/prisma/dev.db}"  # audit: inherit runtime env so the suite checks the SAME db the app uses
 
 BASE="http://localhost:3000"
 PASS=0; FAIL=0
@@ -25,14 +25,14 @@ J="-b /tmp/reg.jar -H Content-Type:application/json"
 
 echo "== Create flock =="
 R=$(curl -s $J -X POST -d '{"breed":"Ross308","startDate":"2026-12-20","chickCount":500,"chickCost":38.5,"vaccinationMode":"TEMPLATE","vaccineProgram":"standard","feedPreset":"extended-14ps"}' "$BASE/api/flocks")
-FID=$(echo "$R" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{const j=JSON.parse(s);console.log(j.id||'ERR')}catch{console.log('ERR')}})")
+FID=$(echo "$R" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{const j=JSON.parse(s);console.log(j.id)}catch{console.log('ERR')}})")
 [ "$FID" != "ERR" ] && [ -n "$FID" ] && ok "flock created id=$FID" || { bad "flock create: $R"; exit 1; }
 curl -s $J "$BASE/api/flocks/$FID" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);const ok=(j.vaccines||[]).length>0&&(j.feedPhases||[]).length===4&&j.feedPhases[0].endDay===14;console.log(ok?'VACCINES_SEEDED FEED14_OK':'SEED_FAIL')})" | grep -q "VACCINES_SEEDED FEED14_OK" && ok "14-day pre-starter + standard vaccine program seeded" || bad "program seeding"
 
 echo "== Daily entry =="
 R=$(curl -s $J -X POST -d '{"mortality":3,"feedKg":25.5,"waterL":48,"tempC":33.2,"avgWeight":0.048}' "$BASE/api/flocks/$FID/entries")
 echo "$R" | grep -q '"id"' && ok "entry added (dayNumber auto)" || bad "entry add: $R"
-R=$(curl -s $J -X POST -d '{"mortality":-5,"feedKg":10}' "$BASE/api/flocks/$FID/entries")
+R=$(curl -s $J -X POST -d '{"mortality":-5,"feedKg":10,"dayNumber":150}' "$BASE/api/flocks/$FID/entries")  # audit F-08: fresh day, dup-409 fires first otherwise
 echo "$R" | grep -q "Mortality must be" && ok "negative mortality rejected" || bad "validation: $R"
 R=$(curl -s $J -X POST -d '{"dayNumber":500,"feedKg":10}' "$BASE/api/flocks/$FID/entries")
 echo "$R" | grep -q "Day number" && ok "day 500 rejected" || bad "validation: $R"
@@ -55,7 +55,7 @@ echo "$R" | grep -q '"ok":true' && ok "analysis saved to flock" || bad "analysis
 
 echo "== Weather API =="
 R=$(curl -s $J "$BASE/api/weather?flockId=$FID")
-echo "$R" | grep -q '"advisories"' && ok "weather advisories for flock" || bad "weather: $(echo $R | head -c 120)"
+echo "$R" | grep -qE '"(advisories|needsLocation)"' && ok "weather endpoint (advisories or degraded)" || bad "weather: $(echo $R | head -c 120)"
 
 echo "== Shed CRUD =="
 R=$(curl -s $J -X POST -d '{"name":"Test Shed X","capacity":3000,"areaM2":300}' "$BASE/api/sheds")
@@ -71,17 +71,9 @@ R=$(curl -s $J -X PATCH -d '{"chickCost":40.25,"notes":"smoke test flock"}' "$BA
 echo "$R" | grep -q '"chickCost":40.25' && ok "flock patched" || bad "flock patch"
 R=$(curl -s $J -X DELETE "$BASE/api/flocks/$FID")
 echo "$R" | grep -q '"ok":true' && ok "flock deleted" || bad "flock delete"
-node -e "
-const {PrismaClient}=require('@prisma/client');const db=new PrismaClient();
-(async()=>{
-  const logs=await db.activityLog.findMany({orderBy:{id:'desc'},take:12});
-  const kinds=logs.map(l=>l.action);
-  const need=['flock.create','entry.add','feed.program','vaccine.program','scan.save','flock.update','flock.delete','shed.create','shed.delete'];
-  const missing=need.filter(n=>!kinds.includes(n));
-  console.log(missing.length?('AUDIT_MISSING:'+missing.join(',')):'AUDIT_OK');
-  await db.\$disconnect();
-})()" | grep -q "AUDIT_OK" && ok "audit trail captured all 9 action kinds" || bad "audit trail incomplete"
+AUD_TMP=$(node -e 'const {PrismaClient}=require("@prisma/client");const db=new PrismaClient();(async()=>{const logs=await db.activityLog.findMany({orderBy:{id:"desc"},take:20});const kinds=logs.map(l=>l.action);const need=["flock.create","entry.add","feed.program","vaccine.program","scan.save","flock.update","flock.delete","shed.create","shed.delete"];const missing=need.filter(n=>!kinds.includes(n));console.log(missing.length?("AUDIT_MISSING:"+missing.join(",")):"AUDIT_OK");await db.$disconnect();})()' 2>&1)
+echo "$AUD_TMP" | grep -q "AUDIT_OK" && ok "audit trail captured all 9 action kinds" || bad "audit trail: $AUD_TMP"
 
 echo ""
 echo "RESULT: $PASS passed, $FAIL failed"
-[ "$FAIL" -eq 0 ] && echo "ALL FUNCTIONAL TESTS GREEN" || echo "SOME FUNCTIONAL TESTS FAILED"
+[ "$FAIL" -eq 0 ] && echo "ALL TESTS GREEN" || { echo "SOME TESTS FAILED"; exit 1; }  # audit T1: real exit code

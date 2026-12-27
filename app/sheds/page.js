@@ -3,7 +3,8 @@ import { SectionCard, StatusChip } from '@/components/charts';
 import ShedForm, { DeleteShed } from '@/components/shed-forms';
 import { num, flockDayNumber } from '@/lib/format';
 import { redirect } from 'next/navigation';
-import { getSessionUser } from '@/lib/auth';
+import { getSessionUser, scopeWhere } from '@/lib/auth';
+import { breedName } from '@/lib/growth';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Sheds — TaulCam' };
@@ -11,11 +12,11 @@ export const metadata = { title: 'Sheds — TaulCam' };
 export default async function Sheds() {
   const user = await getSessionUser();
   if (!user) redirect('/login');
-  const sheds = await db.shed.findMany({ orderBy: { id: 'asc' }, include: { flocks: { include: { entries: true } } } });
+  const sheds = await db.shed.findMany({ where: scopeWhere(user), orderBy: { id: 'asc' }, include: { flocks: { include: { entries: true } } } });
 
   return (
     <>
-      <div className="page-title">Sheds</div>
+      <h1 className="page-title">Sheds</h1>
       <div className="page-sub">Infrastructure overview — capacity, occupancy and current tenants</div>
 
       <SectionCard title="Add a new shed">
@@ -49,7 +50,7 @@ export default async function Sheds() {
                   {s.flocks.length === 0 && <div className="muted">No flocks placed here yet.</div>}
                   {s.flocks.map((f) => (
                     <div key={f.id} className="flex-between" style={{ padding: '7px 0', borderBottom: '1px solid #eee' }}>
-                      <span style={{ fontWeight: 600, fontSize: 13 }}>{f.code} · {f.breed === 'Cobb430Y' ? 'Cobb 430 Y' : 'Ross 308'}</span>
+                      <span style={{ fontWeight: 600, fontSize: 13 }}>{f.code} · {breedName(f.breed)}</span>
                       <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                         <StatusChip status={f.status} />
                         {f.status === 'ACTIVE' && <span className="muted">Day {flockDayNumber(f.startDate)}</span>}

@@ -38,6 +38,7 @@ model Farm {
   diseaseScans  DiseaseScan[]
   audioScans    AudioScan[]
   settings      AppSetting[]
+  analysisResults AnalysisResult[]
 }
 
 model User {
@@ -52,6 +53,7 @@ model User {
   active       Boolean   @default(true)
   createdAt    DateTime  @default(now())
   sessions     Session[]
+  @@index([farmId])
 }
 
 model Session {
@@ -76,6 +78,7 @@ model Shed {
   notes     String?
   createdAt DateTime @default(now())
   flocks    Flock[]
+  @@index([farmId])
 }
 
 model Flock {
@@ -101,6 +104,8 @@ model Flock {
   diseaseScans DiseaseScan[]
   audioScans   AudioScan[]
   trainingSamples TrainingSample[]
+  @@index([farmId])
+  @@index([shedId])
 }
 
 model DailyEntry {
@@ -121,12 +126,15 @@ model DailyEntry {
 
   @@index([flockId, date])
   @@index([date])
+  @@unique([flockId, dayNumber])
 }
 
 model AnalysisResult {
   id              Int      @id @default(autoincrement())
   flockId         Int?
   flock           Flock?   @relation(fields: [flockId], references: [id])
+  farmId         Int?
+  farm           Farm?    @relation(fields: [farmId], references: [id])
   birdCount       Int
   avgWeight       Float
   minWeight       Float
@@ -141,6 +149,7 @@ model AnalysisResult {
   createdAt       DateTime @default(now())
 
   @@index([flockId, createdAt])
+  @@index([farmId, createdAt])
 }
 
 model VaccineTask {
@@ -156,6 +165,7 @@ model VaccineTask {
   doneAt        DateTime?
   skippedReason String?   // why this dose was skipped (vet advice, area low risk…)
   notes         String?
+  @@index([flockId])
 }
 
 // Per-flock feeding program: flexible phases so each farm's own practice
@@ -169,6 +179,7 @@ model FeedPhase {
   startDay Int
   endDay   Int?    // null = until sale
   note     String?
+  @@index([flockId])
 }
 
 // Settings are farm-scoped (audit C2 fix): farmId = null means a PLATFORM key
@@ -199,6 +210,7 @@ model DiseaseScan {
   action        String?
   engine        String // builtin-fecal-v1 | external | builtin-fallback
   createdAt     DateTime @default(now())
+  @@index([farmId, createdAt])
 }
 
 model AudioScan {
@@ -212,6 +224,7 @@ model AudioScan {
   stats       String? // JSON: rms, peaks, zcr, duration...
   engine      String // builtin-audio-v1 | external
   createdAt   DateTime @default(now())
+  @@index([farmId, createdAt])
 }
 
 model EggRecord {
@@ -227,6 +240,8 @@ model EggRecord {
   xl        Int      @default(0)
   notes     String?
   createdAt DateTime @default(now())
+  @@unique([farmId, date])
+  @@index([farmId, date])
 }
 
 model TrainingSample {
@@ -239,6 +254,7 @@ model TrainingSample {
   age       Int?
   source    String   @default("analyzer") // analyzer | manual
   createdAt DateTime @default(now())
+  @@index([flockId])
 }
 
 // ---------------- Enterprise audit trail ----------------

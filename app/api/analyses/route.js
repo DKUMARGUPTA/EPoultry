@@ -1,6 +1,7 @@
 import { db } from '@/lib/db';
 import { requireUser, requireFlock } from '@/lib/auth';
 import { checkScanQuota } from '@/lib/plans';
+import { rateLimit, tooManyRequests, clientIp, LIMITS } from '@/lib/rate-limit';
 import { logActivity } from '@/lib/log';
 
 export const dynamic = 'force-dynamic';
@@ -9,6 +10,10 @@ export const dynamic = 'force-dynamic';
 export async function POST(req) {
   const { user, res } = await requireUser(req, 'FARMER');
   if (res) return res;
+  // Audit SEC-08: unbounded row creation — this save path had no rate limit
+  // and BETA_FREE makes the quota a no-op, so one account could fill the DB.
+  const rl = rateLimit(`save:${clientIp(req)}:${user.farmId}`, LIMITS.scan.limit, LIMITS.scan.windowMs);
+  if (!rl.allowed) return tooManyRequests(rl);
   const quotaRes = await checkScanQuota(user);
   if (quotaRes) return quotaRes;
 

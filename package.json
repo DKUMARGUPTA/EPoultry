@@ -8,7 +8,10 @@
     "build": "prisma generate && next build",
     "start": "next start -p 3000",
     "postinstall": "prisma generate",
-    "setup": "prisma generate && prisma db push && node prisma/seed.mjs"
+    "setup": "prisma generate && prisma db push && node prisma/seed.mjs",
+    "test": "node scripts/test-math.mjs && node scripts/test-engine.mjs",
+    "test:parity": "bash scripts/check-schema-parity.sh",
+    "test:all": "bash scripts/test-all.sh"
   },
   "dependencies": {
     "@prisma/client": "^6",

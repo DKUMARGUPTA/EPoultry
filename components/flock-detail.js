@@ -19,7 +19,7 @@ export function EntryForm({ flockId, startDate }) {
     e.preventDefault();
     setBusy(true); setErr('');
     const res = await fetch(`/api/flocks/${flockId}/entries`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form) });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({})); // audit F-14: non-JSON 500 must not leave the button stuck
     setBusy(false);
     if (!res.ok) return setErr(data.error || 'Failed to save entry');
     setForm({ date: today, mortality: '', feedKg: '', waterL: '', avgWeight: '', minWeight: '', maxWeight: '', tempC: '', notes: '' });
@@ -86,23 +86,38 @@ export function FlockActions({ flockId, status }) {
 
   async function patch(body) {
     setBusy(true);
-    await fetch(`/api/flocks/${flockId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const res = await fetch(`/api/flocks/${flockId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
     setBusy(false);
+    if (!res.ok) show(data.error || 'Update failed — try again'); // audit F-09: silent failures
     router.refresh();
   }
   async function regen(keepDone) {
     if (!confirm(keepDone ? 'Regenerate schedule (keep completed tasks)?' : 'Reset the whole vaccination schedule?')) return;
     setBusy(true);
-    const res = await fetch(`/api/flocks/${flockId}/vaccines${keepDone ? '?keepDone=true' : ''}`, { method: 'POST' });
+    // Audit F-03: the server reads keepDone from the JSON body — the old code
+    // sent it as a query param, so "keep completed" silently DELETED them.
+    const res = await fetch(`/api/flocks/${flockId}/vaccines`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'TEMPLATE', program: 'standard', keepDone }),
+    });
+    const data = await res.json().catch(() => ({}));
     setBusy(false);
-    const data = await res.json().catch(() => null);
-    if (res.ok) setMsg(`Schedule ready (${data.length} tasks).`);
+    if (res.ok) setMsg(`Schedule ready (${data.tasks?.length ?? 0} tasks).`);
+    else setMsg(data.error || 'Could not regenerate the schedule.');
     router.refresh();
   }
   async function del() {
     if (!confirm('Delete this flock and ALL its records? This cannot be undone.')) return;
     setBusy(true);
-    await fetch(`/api/flocks/${flockId}`, { method: 'DELETE' });
+    const res = await fetch(`/api/flocks/${flockId}`, { method: 'DELETE' });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) {
+      show(data.error || 'Delete failed — try again'); // audit F-09: don't navigate away on failure
+      return;
+    }
     router.push('/flocks');
   }
 

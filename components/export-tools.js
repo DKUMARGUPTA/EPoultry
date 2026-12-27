@@ -9,9 +9,13 @@ export function ExportCsv({ filename = 'export.csv', rows = [], label = 'Export 
     const headers = Object.keys(rows[0]);
     const esc = (v) => {
       const s = v == null ? '' : String(v);
-      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      // Audit SEC-13: neutralize CSV formula injection (=, +, -, @ prefixes) -
+      // user-controlled text (notes, names) opened in Excel would execute formulas.
+      let sv = s;
+      if (/^[=+\-@\t\r]/.test(sv)) sv = "'" + sv;
+      return /[",\n]/.test(sv) ? `"${sv.replace(/"/g, '""')}"` : sv;
     };
-    const csv = [headers.join(','), ...rows.map((r) => headers.map((h) => esc(r[h])).join(','))].join('\n');
+    const csv = [headers.join(','), ...rows.map((r) => headers.map((h) => esc(r[h])).join(','))].join('\n'); // audit SEC-13: see esc() formula guard
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

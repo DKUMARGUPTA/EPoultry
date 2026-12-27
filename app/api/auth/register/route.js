@@ -32,26 +32,31 @@ export async function POST(req) {
   const existing = await db.user.findUnique({ where: { email: emailNorm } });
   if (existing) return Response.json({ error: 'An account with this email already exists' }, { status: 409 });
 
-  const farm = await db.farm.create({
-    data: {
-      name: farmName?.trim() || `${name.trim()}'s Farm`,
-      ownerName: name.trim(),
-      phone: phone?.trim() || null,
-      city: city?.trim() || null,
-      plan: 'FREE',
-    },
+  // Audit DB-07: farm + user in one transaction — a losing duplicate-email race
+  // previously left an orphaned ghost Farm in the admin console.
+  const { farm, user: newUser } = await db.$transaction(async (tx) => {
+    const f = await tx.farm.create({
+      data: {
+        name: farmName?.trim() || `${name.trim()}'s Farm`,
+        ownerName: name.trim(),
+        phone: phone?.trim() || null,
+        city: city?.trim() || null,
+        plan: 'FREE',
+      },
+    });
+    const u = await tx.user.create({
+      data: {
+        farmId: f.id,
+        name: name.trim(),
+        email: emailNorm,
+        passwordHash: hashPassword(password),
+        role: 'FARM_ADMIN',
+        phone: phone?.trim() || null,
+      },
+    });
+    return { farm: f, user: u };
   });
-
-  const user = await db.user.create({
-    data: {
-      farmId: farm.id,
-      name: name.trim(),
-      email: emailNorm,
-      passwordHash: hashPassword(password),
-      role: 'FARM_ADMIN',
-      phone: phone?.trim() || null,
-    },
-  });
+  const user = newUser;
 
   const token = await createSession(user.id);
   await logActivity({ farmId: farm.id, farmName: farm.name, userId: user.id, actor: user.name, action: 'auth.register', detail: farm.name });

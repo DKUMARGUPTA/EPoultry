@@ -6,7 +6,8 @@ import { breedName } from '@/lib/growth';
 import { VACCINE_PROGRAMS } from '@/lib/vaccine';
 import { phaseForDay } from '@/lib/feed';
 import { redirect } from 'next/navigation';
-import { getSessionUser } from '@/lib/auth';
+import { getSessionUser, scopeWhere } from '@/lib/auth';
+import { flockDayNumber } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +15,7 @@ export default async function Vaccines() {
   const user = await getSessionUser();
   if (!user) redirect('/login');
   const flocks = await db.flock.findMany({
-    where: { status: 'ACTIVE' },
+    where: { status: 'ACTIVE', ...scopeWhere(user) },
     orderBy: { startDate: 'asc' },
     include: { vaccines: { orderBy: { dayNumber: 'asc' } }, feedPhases: true },
   });
@@ -28,7 +29,7 @@ export default async function Vaccines() {
 
   return (
     <>
-      <div className="page-title">Vaccination Program</div>
+      <h1 className="page-title">Vaccination Program</h1>
       <div className="page-sub">
         Day-wise schedule per flock — mark done as you go. Every farm runs its own practice: full program, minimal ND+IBD, custom doses, or no vaccination with strict biosecurity.
       </div>
@@ -46,7 +47,7 @@ export default async function Vaccines() {
       ) : (
         flocks.map((f) => {
           const pending = f.vaccines.filter((v) => v.status === 'PENDING');
-          const day = Math.max(1, Math.floor((Date.now() - new Date(f.startDate).getTime()) / 86400000) + 1);
+          const day = Math.max(1, flockDayNumber(f.startDate));
           const { phase } = phaseForDay(f.feedPhases, day);
           const modeChip = f.vaccinationMode === 'NONE'
             ? <span className="chip red">No vaccination — biosecurity only</span>

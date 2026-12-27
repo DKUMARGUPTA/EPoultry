@@ -18,6 +18,6 @@ export function useToast() {
   // Render nothing while hidden — keeps the DOM free of orphan dark pills
   // (an always-mounted .toast paints as a stray black box in screenshots
   // and on odd window sizes because it is only hidden via transform).
-  const node = shown ? <div className="toast show">{msg}</div> : null;
+  const node = shown ? <div className="toast show" role="status" aria-live="polite">{msg}</div> : null;
   return { show, toast: node };
 }

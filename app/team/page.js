@@ -15,7 +15,7 @@ export default async function TeamPage() {
   if (!user) {
     return (
       <>
-        <div className="page-title">Team</div>
+        <h1 className="page-title">Team</h1>
         <div className="card"><Empty><b>Please log in</b> to manage your farm team — use the demo credentials on the <a className="link" href="/login">login page</a>.</Empty></div>
       </>
     );
@@ -24,7 +24,7 @@ export default async function TeamPage() {
   if (user.role === 'SUPER_ADMIN') {
     return (
       <>
-        <div className="page-title">Team</div>
+        <h1 className="page-title">Team</h1>
         <div className="card"><Empty>Super admins manage all platform users from the <a className="link" href="/admin">Admin Console</a>.</Empty></div>
       </>
     );
@@ -41,7 +41,7 @@ export default async function TeamPage() {
 
   return (
     <>
-      <div className="page-title">Farm Team</div>
+      <h1 className="page-title">Farm Team</h1>
       <div className="page-sub">{farm?.name || 'Your farm'} · {users.length}/{plan.features.teamMembers} seats used on the {plan.name} plan</div>
 
       <div className="stats">

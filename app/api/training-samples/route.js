@@ -1,5 +1,6 @@
 import { db } from '@/lib/db';
 import { requireUser, requireFlock, scopeWhere } from '@/lib/auth';
+import { rateLimit, tooManyRequests, clientIp, LIMITS } from '@/lib/rate-limit';
 import { logActivity } from '@/lib/log';
 
 export const dynamic = 'force-dynamic';
@@ -40,6 +41,9 @@ export async function GET(req) {
 export async function POST(req) {
   const { user, res } = await requireUser(req, 'FARMER');
   if (res) return res;
+  // Audit SEC-08: rate-limit training sample writes (row-creation abuse path).
+  const rl = rateLimit(`train:${clientIp(req)}:${user.farmId}`, LIMITS.scan.limit, LIMITS.scan.windowMs);
+  if (!rl.allowed) return tooManyRequests(rl);
 
   const body = await req.json().catch(() => null);
   const birdCount = parseInt(body?.birdCount);

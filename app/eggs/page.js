@@ -21,7 +21,7 @@ export default async function EggsPage() {
   if (farmId && !featureEnabled(farm?.plan || 'FREE', 'eggModule')) {
     return (
       <>
-        <div className="page-title">Egg Production</div>
+        <h1 className="page-title">Egg Production</h1>
         <div className="page-sub">Collection, grading and income tracking for layer units</div>
         <div className="card">
           <Empty>
@@ -65,7 +65,7 @@ export default async function EggsPage() {
     <>
       <div className="flex-between">
         <div>
-          <div className="page-title">Egg Production</div>
+          <h1 className="page-title">Egg Production</h1>
           <div className="page-sub">Daily collection, grading and revenue — built for layer units</div>
         </div>
         <ExportCsv

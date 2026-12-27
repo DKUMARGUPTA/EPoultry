@@ -9,7 +9,7 @@ export default async function WeatherPage() {
   if (!user) redirect('/login');
   return (
     <>
-      <div className="page-title">Weather Advisor</div>
+      <h1 className="page-title">Weather Advisor</h1>
       <div className="page-sub">
         Location-aware advisories for every running batch — heat-stress THI watch, brooding temperature checks,
         monsoon litter/feed protocols, cold-wave and vaccination-timing guidance. Adjusted to each flock's age,

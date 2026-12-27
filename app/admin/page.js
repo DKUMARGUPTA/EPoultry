@@ -45,7 +45,7 @@ export default async function AdminPage() {
     <>
       <div className="flex-between">
         <div>
-          <div className="page-title">Admin Console</div>
+          <h1 className="page-title">Admin Console</h1>
           <div className="page-sub">Platform-wide view — every farm, user and scan across TaulCam</div>
         </div>
         <span className="chip purple">SUPER ADMIN</span>

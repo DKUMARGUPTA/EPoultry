@@ -1,12 +1,12 @@
 import Link from 'next/link';
 import { db } from '@/lib/db';
-import { getSessionUser } from '@/lib/auth';
+import { getSessionUser, scopeWhere } from '@/lib/auth';
 import { computeWelfareScore } from '@/lib/welfare';
 import { actionLabel } from '@/lib/log';
 import { getExpectedWeight, breedName } from '@/lib/growth';
 import { phaseForDay } from '@/lib/feed';
 import { LineChart, BarChart, SectionCard, RiskChip, Empty, Gauge } from '@/components/charts';
-import { num, fmtDate, timeAgo } from '@/lib/format';
+import { num, kg, fmtDate, timeAgo, flockDayNumber } from '@/lib/format';
 import { IcPlus, IcCamera, IcEgg, IcHealth, IcMicro, IcBird } from '@/components/icons';
 
 export const dynamic = 'force-dynamic';
@@ -17,12 +17,23 @@ export default async function Dashboard() {
   const user = await getSessionUser();
   // Anonymous visitors get the public landing — no farm data is queried or shown.
   if (!user) return <Landing />;
-  const farmScope = user?.farmId ? { farmId: user.farmId } : {};
+  const farmScope = scopeWhere(user); // audit DB-01: no global reads for farmless users
 
   const [flocks, analyses, vaccineTasks, recentEntries, fecalScans, audioScans, eggRecords, activities] = await Promise.all([
     db.flock.findMany({ where: farmScope, include: { shed: true, entries: true, vaccines: true, feedPhases: true }, orderBy: { createdAt: 'desc' } }),
-    db.analysisResult.findMany({ where: flockScopeFor(farmScope), include: { flock: true }, orderBy: { createdAt: 'desc' }, take: 5 }),
-    db.vaccineTask.findMany({ where: { flock: farmScope }, include: { flock: true }, orderBy: { dueDate: 'asc' } }),
+    db.analysisResult.findMany({
+      where: flockScopeFor(farmScope),
+      // audit DB-09: select only rendered fields — never ship birdDetails blobs to the browser
+      select: { id: true, flockId: true, birdCount: true, avgWeight: true, uniformity: true, riskLevel: true, createdAt: true, flock: { select: { id: true, code: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 5,
+    }),
+    db.vaccineTask.findMany({
+      where: { flock: farmScope, status: 'PENDING', dueDate: { lte: new Date(Date.now() + 7 * 86400000) } }, // audit DB-08: bounded working set
+      include: { flock: true },
+      orderBy: { dueDate: 'asc' },
+      take: 50,
+    }),
     db.dailyEntry.findMany({ where: { flock: farmScope }, include: { flock: true }, orderBy: { date: 'desc' }, take: 600 }),
     db.diseaseScan.findMany({ where: farmScope, orderBy: { createdAt: 'desc' }, take: 3 }),
     db.audioScan.findMany({ where: farmScope, orderBy: { createdAt: 'desc' }, take: 2 }),
@@ -32,7 +43,7 @@ export default async function Dashboard() {
 
   const active = flocks.filter((f) => f.status === 'ACTIVE');
   const birdsAlive = active.reduce((a, f) => a + f.chickCount - f.entries.reduce((x, e) => x + e.mortality, 0), 0);
-  const ages = active.map((f) => Math.max(1, Math.floor((Date.now() - new Date(f.startDate).getTime()) / 86400000) + 1));
+  const ages = active.map((f) => Math.max(1, flockDayNumber(f.startDate)));
   const avgAge = ages.length ? Math.round(ages.reduce((a, b) => a + b, 0) / ages.length) : 0;
   const weekAgo = Date.now() - 7 * 86400000;
   const mortality7 = recentEntries.filter((e) => new Date(e.date).getTime() >= weekAgo).reduce((a, e) => a + e.mortality, 0);
@@ -80,7 +91,7 @@ export default async function Dashboard() {
   // Growth chart: actual vs breed curve for each active flock
   const growthSeries = [];
   for (const f of active) {
-    const day = Math.max(1, Math.floor((Date.now() - new Date(f.startDate).getTime()) / 86400000) + 1);
+    const day = Math.max(1, flockDayNumber(f.startDate));
     const actual = f.entries.filter((e) => e.avgWeight).map((e) => ({ x: e.dayNumber, y: e.avgWeight }));
     if (actual.length) growthSeries.push({ name: `${f.code} actual`, color: '#1a73e8', dots: true, points: actual });
     const curve = [];
@@ -104,7 +115,7 @@ export default async function Dashboard() {
     <>
       <div className="flex-between">
         <div>
-          <div className="page-title">{user ? `Welcome, ${user.name.split(' ')[0]}` : 'Farm Overview'}</div>
+          <h1 className="page-title">{user ? `Welcome, ${user.name.split(' ')[0]}` : 'Farm Overview'}</h1>
           <div className="page-sub">
             {user?.farm?.name ? `${user.farm.name} · ${user.farm.plan} plan — ` : ''}all sheds and flocks at a glance, AI-monitored
           </div>
@@ -216,7 +227,7 @@ export default async function Dashboard() {
                       <tr key={a.id}>
                         <td>{a.flock ? <Link className="link" href={`/flocks/${a.flockId}`}>{a.flock.code}</Link> : '—'}</td>
                         <td className="num">{a.birdCount}</td>
-                        <td className="num">{a.avgWeight} kg</td>
+                        <td className="num">{kg(a.avgWeight)}</td>
                         <td className="num">{a.uniformity}%</td>
                         <td><RiskChip level={a.riskLevel} /></td>
                         <td className="muted">{fmtDate(a.createdAt)}</td>

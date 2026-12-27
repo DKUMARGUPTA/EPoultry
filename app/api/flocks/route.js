@@ -27,6 +27,15 @@ export async function POST(req) {
   if (!body.breed || !body.startDate || !body.chickCount) {
     return Response.json({ error: 'Breed, start date and chick count are required' }, { status: 400 });
   }
+  // Audit F-10: numeric + enum validation — "abc" used to become NaN (unhandled
+  // Prisma 500) and negatives created impossible flocks.
+  const chickCount = parseInt(body.chickCount, 10);
+  if (!Number.isInteger(chickCount) || chickCount < 1 || chickCount > 500000) {
+    return Response.json({ error: 'Chick count must be a whole number between 1 and 500,000' }, { status: 400 });
+  }
+  if (!['Cobb430Y', 'Ross308'].includes(body.breed)) {
+    return Response.json({ error: 'Breed must be Cobb430Y or Ross308' }, { status: 400 });
+  }
   const limitRes = await checkCreateLimit(user, 'flock');
   if (limitRes) return limitRes;
   const start = new Date(body.startDate);
@@ -86,7 +95,7 @@ export async function POST(req) {
           breed: body.breed,
           shedId,
           startDate: start,
-          chickCount: parseInt(body.chickCount),
+          chickCount,
           chickCost: parseFloat(body.chickCost) || 0,
           notes: body.notes?.trim() || null,
           vaccinationMode,

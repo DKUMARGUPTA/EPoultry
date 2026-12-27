@@ -1,5 +1,5 @@
 import { db } from '@/lib/db';
-import { requireUser, requireFlock } from '@/lib/auth';
+import { requireUser, requireFlock, requireShed } from '@/lib/auth';
 import { logActivity } from '@/lib/log';
 
 export const dynamic = 'force-dynamic';
@@ -31,11 +31,24 @@ export async function PATCH(req, { params }) {
   if (body.chickCost != null && (Number.isNaN(parseFloat(body.chickCost)) || parseFloat(body.chickCost) < 0)) {
     return Response.json({ error: 'Chick cost must be a non-negative number' }, { status: 400 });
   }
+  // Audit SEC-02: validate shed ownership on update — mirror the POST guard.
+  // Without this, a farmer could attach their flock to another farm's shed
+  // (IDOR write) and pull that farm's shed metadata into their own views.
+  let shedId;
+  if (body.shedId !== undefined) {
+    if (body.shedId) {
+      const { shed, res: shedRes } = await requireShed(user, body.shedId);
+      if (shedRes) return shedRes;
+      shedId = shed.id;
+    } else {
+      shedId = null; // explicit detach
+    }
+  }
   const updated = await db.flock.update({
     where: { id: flock.id },
     data: {
       ...(body.status ? { status: body.status } : {}),
-      ...(body.shedId !== undefined ? { shedId: body.shedId ? parseInt(body.shedId) : null } : {}),
+      ...(body.shedId !== undefined ? { shedId } : {}),
       ...(body.notes !== undefined ? { notes: body.notes } : {}),
       ...(body.chickCost != null ? { chickCost: parseFloat(body.chickCost) } : {}),
       ...(body.vaccinationMode && ['TEMPLATE', 'CUSTOM', 'NONE'].includes(body.vaccinationMode) ? { vaccinationMode: body.vaccinationMode } : {}),

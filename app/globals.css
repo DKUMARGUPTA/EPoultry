@@ -80,8 +80,8 @@ body { background: var(--bg); color: var(--text); min-height: 100vh; padding-top
 .page-sub { font-size: 12.5px; color: var(--text2); margin-bottom: 16px; }
 
 .card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow1); border: 1px solid var(--border); padding: 18px; margin-bottom: 16px; }
-.card h3 { font-size: 11.5px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.7px; margin-bottom: 12px; font-weight: 700; }
-.card h3 .hright { float: right; text-transform: none; letter-spacing: 0; font-weight: 600; }
+.card h2, .card h3 { font-size: 11.5px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.7px; margin-bottom: 12px; font-weight: 700; }
+.card h2 .hright, .card h3 .hright { float: right; text-transform: none; letter-spacing: 0; font-weight: 600; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
 .col { flex: 1; min-width: 120px; }
 
@@ -99,6 +99,7 @@ body { background: var(--bg); color: var(--text); min-height: 100vh; padding-top
 .btn:active { transform: translateY(1px); }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .b-blue { background: var(--primary); color: #fff; } .b-blue:hover:not(:disabled) { box-shadow: var(--shadow2); }
+.b-grey { background: #e8eaed; color: #3c4043; } .b-grey:hover:not(:disabled) { box-shadow: var(--shadow2); }
 .b-green { background: var(--green); color: #fff; }
 .b-amber { background: var(--amber); color: #202124; }
 .b-red { background: var(--red); color: #fff; }

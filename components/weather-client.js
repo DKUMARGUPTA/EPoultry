@@ -151,10 +151,10 @@ export default function WeatherClient() {
             {geoMsg && <div className="muted mt8" style={{ fontSize: 12 }}>{geoMsg}</div>}
 
             <div className="stats mt12">
-              <div className="stat"><div className="v">{Math.round(data.current.tempC)}°C</div><div className="l">Temperature</div></div>
-              <div className="stat"><div className="v">{Math.round(data.current.apparentC)}°C</div><div className="l">Feels like</div></div>
-              <div className="stat"><div className="v">{Math.round(data.current.rh)}%</div><div className="l">Humidity</div></div>
-              <div className="stat"><div className="v">{Math.round(data.current.windKmh)}</div><div className="l">Wind km/h</div></div>
+              <div className="stat"><div className="v">{data.current.tempC != null ? Math.round(data.current.tempC) + '°C' : '—'}</div><div className="l">Temperature</div></div>
+              <div className="stat"><div className="v">{data.current.apparentC != null ? Math.round(data.current.apparentC) + '°C' : '—'}</div><div className="l">Feels like</div></div>
+              <div className="stat"><div className="v">{data.current.rh != null ? Math.round(data.current.rh) + '%' : '—'}</div><div className="l">Humidity</div></div>
+              <div className="stat"><div className="v">{data.current.windKmh != null ? Math.round(data.current.windKmh) : '—'}</div><div className="l">Wind km/h</div></div>
               <div className="stat"><div className="v">{data.current.label}</div><div className="l">Now</div></div>
             </div>
 

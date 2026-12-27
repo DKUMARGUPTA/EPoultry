@@ -53,5 +53,5 @@ export function EggDelete({ id }) {
     await fetch(`/api/eggs/${id}`, { method: 'DELETE' });
     router.refresh();
   }
-  return <button className="btn b-ghost sm" onClick={del}>✕</button>;
+  return <button className="btn b-ghost sm" onClick={del} title="Delete egg record" aria-label="Delete egg record">✕</button>;
 }

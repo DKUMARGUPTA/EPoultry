@@ -32,6 +32,15 @@ export async function POST(req) {
   }
 
   const { imageBase64, mimeType = 'image/jpeg', blobs = [], coverage = 0, params = {} } = body;
+  // Audit SEC-04: bound request size — App Router has no default body limit and
+  // a multi-GB base64 string spikes the heap before any validation runs.
+  const contentLen = parseInt(req.headers.get('content-length')) || 0;
+  if (contentLen > 12 * 1024 * 1024 || (imageBase64 && String(imageBase64).length > 10 * 1024 * 1024)) {
+    return Response.json({ error: 'Image too large — keep uploads under ~10 MB' }, { status: 413 });
+  }
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) {
+    return Response.json({ error: 'Unsupported image type — use JPEG, PNG or WebP' }, { status: 400 });
+  }
   const breed = params.breed || 'Cobb430Y';
   const age = parseInt(params.age) || 25;
   const expected = getExpectedWeight(breed, age).mixed;
@@ -110,7 +119,10 @@ export async function POST(req) {
           riskLevel: payload.riskLevel ?? 'Unknown',
           engine: payload.engine,
           recommendations: JSON.stringify(payload.recommendations),
-          birdDetails: JSON.stringify(payload.birds || []),
+          // audit DB-09: cap the persisted per-bird JSON (mirrors /api/analyses)
+          birdDetails: JSON.stringify((payload.birds || []).slice(0, 200)),
+          // audit DB-06: denormalized farmId keeps results reachable after flock delete
+          farmId: flock.farmId ?? null,
         },
       });
       payload.saved = true;

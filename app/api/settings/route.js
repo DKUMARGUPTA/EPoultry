@@ -9,6 +9,13 @@ export async function GET(req) {
   const { user, res } = await requireUser(req, 'FARMER');
   if (res) return res;
   const settings = await getSettings(user.farmId ?? null);
+  // Audit F-17c: platform AI endpoint URLs (which may embed tokens) must not
+  // reach farm roles — the UI hides the AI card, but the API echoed the values.
+  if (!hasRole(user, 'SUPER_ADMIN')) {
+    for (const k of Object.keys(settings)) {
+      if (SETTING_KEY_RULES[k]?.superOnly) delete settings[k];
+    }
+  }
   return Response.json(settings);
 }
 
@@ -34,8 +41,16 @@ export async function POST(req) {
       { status: 403 }
     );
   }
-  if (!user.farmId && Object.keys(body).some((k) => !SETTING_KEY_RULES[k]?.superOnly)) {
-    return Response.json({ error: 'Farm settings need a farm context — use the Admin Console for platform settings.' }, { status: 400 });
+  // Audit F-06: farm keys from a farmless SUPER_ADMIN are SKIPPED, not rejected.
+  // Previously the whole save 400'd, so the platform owner could never store
+  // AI keys on a clean install (owner account has farmId = null by design).
+  const farmKeys = Object.keys(body).filter((k) => !SETTING_KEY_RULES[k]?.superOnly);
+  if (farmKeys.length && !user.farmId) {
+    if (hasRole(user, 'SUPER_ADMIN')) {
+      for (const k of farmKeys) delete body[k];
+    } else {
+      return Response.json({ error: 'Farm settings need a farm context — use the Admin Console for platform settings.' }, { status: 400 });
+    }
   }
 
   const saved = [];

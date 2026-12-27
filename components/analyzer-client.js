@@ -286,7 +286,8 @@ export default function AnalyzerClient({ flockOptions, initial }) {
       <div className="card">
         <h3>Photo Analysis</h3>
         {!imgReady ? (
-          <div
+          <button
+            type="button"
             className={`drop ${drag ? 'drag' : ''}`}
             onClick={() => fileRef.current?.click()}
             onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
@@ -297,7 +298,7 @@ export default function AnalyzerClient({ flockOptions, initial }) {
             <div className="big">Take / Upload a sample photo</div>
             <div className="small">Top-down angle, good lighting, birds visible individually — tap to use camera on mobile</div>
             <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => onPickFile(e.target.files[0])} />
-          </div>
+          </button>
         ) : (
           <div id="stage" style={{ display: 'block' }}>
             <canvas ref={cvRef} id="cv" />

@@ -13,7 +13,7 @@ import { VaccineProgramBar, AddVaccineForm, VaccineRowActions } from '@/componen
 import { ExportCsv } from '@/components/export-tools';
 import { num, kg, pct, fmtDate, flockDayNumber } from '@/lib/format';
 import { redirect } from 'next/navigation';
-import { getSessionUser } from '@/lib/auth';
+import { getSessionUser, canAccessFarm } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,7 +53,7 @@ export default async function FlockDetail({ params }) {
       feedPhases: { orderBy: { startDay: 'asc' } },
     },
   });
-  if (!flock) notFound();
+  if (!flock || !canAccessFarm(user, flock.farmId)) notFound(); // audit DB-01: opaque 404 for foreign flocks
 
   const entriesAsc = [...flock.entries].reverse();
   const dead = flock.entries.reduce((a, e) => a + e.mortality, 0);

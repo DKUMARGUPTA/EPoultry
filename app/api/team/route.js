@@ -1,5 +1,5 @@
 import { db } from '@/lib/db';
-import { hashPassword, requireUser } from '@/lib/auth';
+import { hashPassword, requireUser, validatePassword } from '@/lib/auth';
 import { planOf } from '@/lib/plans';
 import { logActivity } from '@/lib/log';
 
@@ -34,6 +34,10 @@ export async function POST(req) {
   if (!body.name?.trim() || !body.email?.trim() || !body.password) {
     return Response.json({ error: 'Name, email and password are required' }, { status: 400 });
   }
+  // Audit SEC-10: team members get the same register-grade password policy.
+  if (!validatePassword(body.password)) {
+    return Response.json({ error: 'Password must be at least 8 characters and include letters and numbers' }, { status: 400 });
+  }
   const emailNorm = body.email.trim().toLowerCase();
   const existing = await db.user.findUnique({ where: { email: emailNorm } });
   if (existing) return Response.json({ error: 'This email is already registered' }, { status: 409 });
@@ -67,7 +71,8 @@ export async function PATCH(req) {
   }
   const data = {};
   if (body.active !== undefined) data.active = !!body.active;
-  if (body.role && user.role === 'SUPER_ADMIN') data.role = body.role;
+  // Audit SEC-10: whitelist role values — a garbage string would corrupt ROLE_RANK lookups.
+  if (body.role && user.role === 'SUPER_ADMIN' && ['SUPER_ADMIN', 'FARM_ADMIN', 'FARMER'].includes(body.role)) data.role = body.role;
   const updated = await db.user.update({ where: { id }, data });
   await logActivity({ farmId: user.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name, action: 'team.update', detail: `${updated.name} -> ${JSON.stringify(data)}` });
   return Response.json({ ok: true, user: { id: updated.id, active: updated.active, role: updated.role } });
@@ -76,7 +81,7 @@ export async function PATCH(req) {
 export async function DELETE(req, { params }) {
   const { user, res } = await requireUser(req, 'FARM_ADMIN');
   if (res) return res;
-  const id = parseInt(req.url.split('id=')[1]) || null;
+  const id = parseInt(new URL(req.url).searchParams.get('id')) || null; // audit F-13: proper query parsing (split('id=') broke on multi-param URLs)
   if (!id) return Response.json({ error: 'id query param required' }, { status: 400 });
   const target = await db.user.findUnique({ where: { id } });
   if (!target) return Response.json({ error: 'User not found' }, { status: 404 });

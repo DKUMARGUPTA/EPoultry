@@ -22,10 +22,14 @@ export async function POST(req, { params }) {
   const mode = body.mode || 'TEMPLATE';
 
   if (mode === 'NONE') {
-    await db.vaccineTask.deleteMany({ where: { flockId: flock.id } });
-    const updated = await db.flock.update({ where: { id: flock.id }, data: { vaccinationMode: 'NONE' } });
+    // Audit DB-03: destructive replacements run in one transaction — a crash
+    // between delete and create previously left the flock with NO schedule.
+    await db.$transaction(async (tx) => {
+      await tx.vaccineTask.deleteMany({ where: { flockId: flock.id } });
+      await tx.flock.update({ where: { id: flock.id }, data: { vaccinationMode: 'NONE' } });
+    });
     await logActivity({ farmId: flock.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name, action: 'vaccine.program', detail: `${flock.code} · biosecurity-only (no vaccination)` });
-    return Response.json({ mode: updated.vaccinationMode, tasks: [] });
+    return Response.json({ mode: 'NONE', tasks: [] });
   }
 
   if (mode === 'CUSTOM') {
@@ -42,10 +46,12 @@ export async function POST(req, { params }) {
         dueDate: new Date(new Date(flock.startDate).getTime() + (parseInt(t.dayNumber) - 1) * 86400000),
       }));
     if (!clean.length) return Response.json({ error: 'Custom program needs at least one task with a vaccine name and day' }, { status: 400 });
-    await db.vaccineTask.deleteMany({ where: { flockId: flock.id } });
-    await db.vaccineTask.createMany({ data: clean });
-    await db.flock.update({ where: { id: flock.id }, data: { vaccinationMode: 'CUSTOM' } });
-    const saved = await db.vaccineTask.findMany({ where: { flockId: flock.id }, orderBy: { dayNumber: 'asc' } });
+    const saved = await db.$transaction(async (tx) => { // audit DB-03: atomic replacement
+      await tx.vaccineTask.deleteMany({ where: { flockId: flock.id } });
+      await tx.vaccineTask.createMany({ data: clean });
+      await tx.flock.update({ where: { id: flock.id }, data: { vaccinationMode: 'CUSTOM' } });
+      return tx.vaccineTask.findMany({ where: { flockId: flock.id }, orderBy: { dayNumber: 'asc' } });
+    });
     await logActivity({ farmId: flock.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name, action: 'vaccine.program', detail: `${flock.code} · custom program (${saved.length} doses)` });
     return Response.json({ mode: 'CUSTOM', tasks: saved });
   }
@@ -53,27 +59,30 @@ export async function POST(req, { params }) {
   // TEMPLATE mode — from a named program (standard | minimal)
   const program = VACCINE_PROGRAMS[body.program] || VACCINE_PROGRAMS.standard;
   const keepDone = !!body.keepDone;
-  if (!keepDone) await db.vaccineTask.deleteMany({ where: { flockId: flock.id } });
-  const existing = keepDone ? await db.vaccineTask.findMany({ where: { flockId: flock.id, status: 'DONE' } }) : [];
-  const doneDays = new Set(existing.map((t) => t.dayNumber));
-
-  await db.vaccineTask.createMany({
-    data: program.items
-      .filter((v) => !doneDays.has(v.dayNumber))
-      .map((v) => ({
-        flockId: flock.id,
-        dayNumber: v.dayNumber,
-        vaccine: v.vaccine,
-        method: v.method,
-        dose: v.dose,
-        dueDate: new Date(new Date(flock.startDate).getTime() + (v.dayNumber - 1) * 86400000),
-        notes: v.note || null,
-        ...(doneDays.has(v.dayNumber) ? { status: 'DONE', doneAt: new Date() } : {}),
-      })),
+  // Audit DB-03: atomic replacement; audit F-15: removed the unreachable
+  // DONE-status spread (the filter below already excludes done days — DONE rows
+  // are preserved simply by not being deleted in the keepDone path).
+  const saved = await db.$transaction(async (tx) => {
+    if (!keepDone) await tx.vaccineTask.deleteMany({ where: { flockId: flock.id } });
+    const existing = keepDone ? await tx.vaccineTask.findMany({ where: { flockId: flock.id, status: 'DONE' } }) : [];
+    const doneDays = new Set(existing.map((t) => t.dayNumber));
+    await tx.vaccineTask.createMany({
+      data: program.items
+        .filter((v) => !doneDays.has(v.dayNumber))
+        .map((v) => ({
+          flockId: flock.id,
+          dayNumber: v.dayNumber,
+          vaccine: v.vaccine,
+          method: v.method,
+          dose: v.dose,
+          dueDate: new Date(new Date(flock.startDate).getTime() + (v.dayNumber - 1) * 86400000),
+          notes: v.note || null,
+        })),
+    });
+    await tx.flock.update({ where: { id: flock.id }, data: { vaccinationMode: 'TEMPLATE' } });
+    return tx.vaccineTask.findMany({ where: { flockId: flock.id }, orderBy: { dayNumber: 'asc' } });
   });
 
-  await db.flock.update({ where: { id: flock.id }, data: { vaccinationMode: 'TEMPLATE' } });
-  const saved = await db.vaccineTask.findMany({ where: { flockId: flock.id }, orderBy: { dayNumber: 'asc' } });
   await logActivity({ farmId: flock.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name, action: 'vaccine.program', detail: `${flock.code} · ${program.label}` });
   return Response.json({ mode: 'TEMPLATE', program: program.id, tasks: saved });
 }

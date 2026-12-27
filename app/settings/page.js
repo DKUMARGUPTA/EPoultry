@@ -22,7 +22,7 @@ export default async function Settings() {
 
   return (
     <>
-      <div className="page-title">Settings</div>
+      <h1 className="page-title">Settings</h1>
       <div className="page-sub">AI engine configuration and the dataset pipeline behind your future YOLO model</div>
 
       <SettingsClient initial={initial} role={user.role} />

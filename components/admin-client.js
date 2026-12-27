@@ -68,7 +68,7 @@ export function UserAdminActions({ id, role, active }) {
         <option value="FARMER">Farmer</option>
       </select>
       <button className="btn b-ghost sm" onClick={() => patch({ active: !active })} disabled={busy}>{active ? 'Disable' : 'Enable'}</button>
-      <button className="btn b-red sm" onClick={remove} disabled={busy}>✕</button>
+      <button className="btn b-red sm" onClick={remove} disabled={busy} title="Remove member" aria-label="Remove team member">✕</button>
     </span>
   );
 }

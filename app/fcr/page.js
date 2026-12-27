@@ -44,7 +44,7 @@ export default async function FcrPage() {
 
   return (
     <>
-      <div className="page-title">FCR, Cost &amp; Profit Engine</div>
+      <h1 className="page-title">FCR, Cost &amp; Profit Engine</h1>
       <div className="page-sub">
         Live-weight FCR vs breed benchmark, European Production Efficiency Factor, full cost breakdown, break-even ₹/kg and
         harvest projection — the numbers your integrator/dealer will ask for.

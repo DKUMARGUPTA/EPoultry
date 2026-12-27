@@ -13,7 +13,7 @@ export default async function PricingPage() {
 
   return (
     <>
-      <div className="page-title">Plans &amp; Pricing</div>
+      <h1 className="page-title">Plans &amp; Pricing</h1>
       <div className="page-sub">
         {farm ? `${farm.name} is currently on the ${currentPlan} plan` : 'Simple, per-farm pricing — start free, upgrade as you grow'}
       </div>

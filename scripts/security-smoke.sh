@@ -4,7 +4,7 @@ set -u
 BASE="http://localhost:3000"
 # Explicit absolute DATABASE_URL for the node -e clean-up step (PrismaClient's
 # relative-path resolution differs between contexts — see deploy notes).
-export DATABASE_URL="file:$(cd "$(dirname "$0")/.." && pwd)/prisma/dev.db"
+export DATABASE_URL="${DATABASE_URL:-file:$(cd "$(dirname "$0")/.." && pwd)/prisma/dev.db}"
 PASS=0; FAIL=0
 ok(){ PASS=$((PASS+1)); echo "  PASS  $1"; }
 bad(){ FAIL=$((FAIL+1)); echo "  FAIL  $1  (got: $2, want: $3)"; }
@@ -84,6 +84,12 @@ const db=new PrismaClient();
   await db.\$disconnect();
 })();" 2>/dev/null || true
 
+# ---- audit T7: session lifecycle (logout kills the session; garbage cookie = 401) ----
+check "me before logout"   "$(curl -s -o /dev/null -w "%{http_code}" -b /tmp/farmer.jar "$BASE/api/auth/me")" "200"
+check "logout"             "$(curl -s -o /dev/null -w "%{http_code}" -b /tmp/farmer.jar -X POST "$BASE/api/auth/logout")" "200"
+check "me after logout"    "$(curl -s -o /dev/null -w "%{http_code}" -b /tmp/farmer.jar "$BASE/api/auth/me")" "401"
+check "garbage cookie"     "$(curl -s -o /dev/null -w "%{http_code}" -H 'Cookie: taulcam_session=deadbeefdeadbeef' "$BASE/api/auth/me")" "401"
+
 echo ""
 echo "RESULT: $PASS passed, $FAIL failed"
-[ "$FAIL" -eq 0 ] && echo "ALL SECURITY SMOKE TESTS GREEN" || echo "SOME TESTS FAILED"
+[ "$FAIL" -eq 0 ] && echo "ALL TESTS GREEN" || { echo "SOME TESTS FAILED"; exit 1; }  # audit T1: real exit code

@@ -122,7 +122,7 @@ export function Gauge({ value, max = 100, label = '', color = '#1a73e8', size = 
 export function SectionCard({ title, right, children, className = '' }) {
   return (
     <div className={`card ${className}`}>
-      <h3>{title}{right && <span className="hright">{right}</span>}</h3>
+      <h2>{title}{right && <span className="hright">{right}</span>}</h2>
       {children}
     </div>
   );
