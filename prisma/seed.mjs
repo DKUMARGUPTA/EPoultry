@@ -61,10 +61,12 @@ async function main() {
     await db.$executeRawUnsafe(`DELETE FROM sqlite_sequence WHERE name = '${t}'`).catch(() => {});
   }
 
-  // ---------------- Platform super admin ----------------
+  // ---------------- Platform super admin (owner) ----------------
+  // Owner account: araj.dkg@gmail.com is the platform owner (SUPER_ADMIN).
   // Password: env-provided, or randomly generated in production (printed once).
   // The old hard-coded super123 is dev-only now.
-  const superEmail = (process.env.SUPER_ADMIN_EMAIL || 'super@taulcam.app').trim().toLowerCase();
+  const superEmail = (process.env.SUPER_ADMIN_EMAIL || 'araj.dkg@gmail.com').trim().toLowerCase();
+  const superName = (process.env.SUPER_ADMIN_NAME || 'Araj (Platform Owner)').trim();
   let superPassword = process.env.SUPER_ADMIN_PASSWORD;
   if (!superPassword) {
     if (IS_PROD) {
@@ -83,7 +85,7 @@ async function main() {
   }
   await db.user.create({
     data: {
-      name: 'Platform Super Admin', email: superEmail,
+      name: superName, email: superEmail,
       passwordHash: hashPassword(superPassword), role: 'SUPER_ADMIN',
     },
   });
