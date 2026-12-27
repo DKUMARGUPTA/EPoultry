@@ -26,20 +26,21 @@ export async function POST(req) {
   const date = new Date(body.date);
   if (isNaN(date.getTime())) return Response.json({ error: 'Invalid date' }, { status: 400 });
 
-  const record = try {
-    await db.eggRecord.create({
-    data: {
-      farmId: user.farmId,
-      date,
-      collected: parseInt(body.collected) || 0,
-      broken: parseInt(body.broken) || 0,
-      small: parseInt(body.small) || 0,
-      medium: parseInt(body.medium) || 0,
-      large: parseInt(body.large) || 0,
-      xl: parseInt(body.xl) || 0,
-      notes: body.notes?.trim() || null,
-    },
-  });
+  let record;
+  try {
+    record = await db.eggRecord.create({
+      data: {
+        farmId: user.farmId,
+        date,
+        collected: parseInt(body.collected) || 0,
+        broken: parseInt(body.broken) || 0,
+        small: parseInt(body.small) || 0,
+        medium: parseInt(body.medium) || 0,
+        large: parseInt(body.large) || 0,
+        xl: parseInt(body.xl) || 0,
+        notes: body.notes?.trim() || null,
+      },
+    });
   } catch (e) {
     if (e?.code === 'P2002') {
       return Response.json({ error: "An egg record for this date already exists — edit it instead" }, { status: 409 }); // audit DB-11

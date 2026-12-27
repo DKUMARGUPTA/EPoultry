@@ -38,7 +38,9 @@ check('C2/C6: farm admin aiEndpoint write', r1.status, 403);
 const r2 = await api('/api/settings', { method: 'POST', jar: farmer.jar, body: { farmCity: 'Namakkal, Tamil Nadu' } });
 check('C2: farm admin farmCity write', r2.status, 200);
 // endpoint URL validation on super admin save path
-const super1 = await api('/api/auth/login', { method: 'POST', body: { email: 'super@taulcam.app', password: 'super123' } });
+// NOTE: seed.mjs defaults SUPER_ADMIN_EMAIL to the platform owner (araj.dkg@gmail.com);
+// dev password default is still super123 (seed.mjs line: superPassword = 'super123').
+const super1 = await api('/api/auth/login', { method: 'POST', body: { email: 'araj.dkg@gmail.com', password: 'super123' } });
 check('super admin login (dev default)', super1.status, 200);
 const r3 = await api('/api/settings', { method: 'POST', jar: super1.jar, body: { aiEndpoint: 'http://169.254.169.254/latest/meta-data/' } });
 check('C6: metadata URL blocked on save', r3.status, 400);

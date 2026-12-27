@@ -9,6 +9,9 @@
 //   • The SUPER_ADMIN password never defaults to a known value in production:
 //     it comes from SUPER_ADMIN_PASSWORD or is randomly generated and printed
 //     once to the server console.
+//   • Code-reviewer S1 guard: production re-runs never wipe existing data.
+//     If any user already exists, seeding refuses unless FORCE_SEED=1 (the
+//     explicit platform-admin reset escape hatch).
 import crypto from 'crypto';
 import { PrismaClient } from '@prisma/client';
 import { getExpectedWeight } from '../lib/growth.js';
@@ -41,6 +44,20 @@ function mortalitySeries(days, day1, day2, day3, normal) {
 
 async function main() {
   console.log('Seeding TaulCam v7 (SaaS demo)…');
+  // Code-reviewer S1 guard — non-destructive re-seed: production databases
+  // accumulate real farms/users after go-live; a casual re-run of this seed
+  // must never delete them. FORCE_SEED=1 remains the deliberate reset path.
+  if (IS_PROD && process.env.FORCE_SEED !== '1') {
+    let existingUsers = 0;
+    try { existingUsers = await db.user.count(); } catch { /* fresh DB without tables yet */ }
+    if (existingUsers > 0) {
+      console.error(
+        `Refusing destructive re-seed: ${existingUsers} user(s) already exist in this database. ` +
+        'Set FORCE_SEED=1 to deliberately reset the whole database (ALL farms, users and data are wiped).'
+      );
+      process.exit(1);
+    }
+  }
   await db.trainingSample.deleteMany({});
   await db.activityLog.deleteMany({});
   await db.audioScan.deleteMany({});

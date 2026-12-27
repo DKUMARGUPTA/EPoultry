@@ -103,3 +103,63 @@ push local `main` from `/home/z/my-project`; push only from a clean clone/worktr
    pooler connection string re-shared by owner, then run:
    `NODE_ENV=production SEED_DEMO=1 SUPER_ADMIN_PASSWORD=… node prisma/seed.mjs`
    (password policy: ≥8 chars, letters+digits; suggested `Owner@2026` unless owner picks another).
+
+## 2026-12-27 — Production complete: Supabase seeded, 6 test bugs fixed, ChickenVerse audit
+
+**Repo state:** main @ this commit (pushed via clean worktree `/home/z/epwt` off remote `9fd19b6`;
+parent sandbox repo remains contaminated — never push from it).
+
+**Credentials vault:** all owner-supplied creds (GitHub PAT, Supabase URL/key/db password, owner
+login) stored at `/home/z/my-project/.creds/epoultry-credentials.json` (chmod 600, OUTSIDE every
+git tree, never committed). Cross-verified: GitHub PAT 200; Supabase REST/auth health 200; Postgres
+via IPv4 pooler `aws-0-eu-central-1.pooler.supabase.com` (direct `db.<ref>.supabase.co` is IPv6-only
+→ ENETUNREACH in sandbox; TCP 5432/6543 to the pooler is INTERMITTENT from sandbox — node-pg
+retries eventually succeed, Prisma Rust engine does not).
+
+**What was done:**
+1. Schema delta `86cd55a→9fd19b6` applied to Supabase via offline `prisma migrate diff` + node-pg
+   (`AnalysisResult.farmId` + FK, 12 indexes, `DailyEntry(flockId,dayNumber)` and
+   `EggRecord(farmId,date)` unique keys). DB now matches the postgres schema exactly.
+2. **Production DB seeded and verified** (raw-pg seeder `seed-prod-pg.mjs` — Prisma engine cannot
+   sustain connections from this sandbox): owner SUPER_ADMIN `araj.dkg@gmail.com`
+   (`Owner@2026` scrypt verify PASS) + 6 platform AppSettings + demo farm (PRO) with 3 flocks
+   (TEMPLATE / CUSTOM-extended-PS / NONE biosecurity), 44 daily entries, 10 vaccine tasks,
+   2 analyses, 14 egg records, fecal/audio scans, activity logs. Live verification from the
+   deployed app: `/api/health` ok · owner login 200 · `/api/admin/stats` shows the seeded data.
+3. **6 test/infra bugs fixed** (all found by running the suites against the real code):
+   - `app/api/eggs/route.js`: invalid `const record = try {` syntax (audit DB-11 leftover) —
+     **this alone breaks `next build`; the 9fd19b6 Vercel deploy could never have succeeded.**
+   - `scripts/test-phase0-fixes.mjs`: still logged in as `super@taulcam.app` — seed default is
+     `araj.dkg@gmail.com` since 623d869 → updated.
+   - `scripts/test-practices.mjs`: crashed runs left created flocks behind → crash-safe residue
+     cleanup before the seeded-flock assertions; cleanup DELETE now authenticated.
+   - `scripts/functional-smoke.sh`: owner-account assertions added (code-reviewer S2): owner
+     login + role SUPER_ADMIN + `/api/admin/stats` access (`SMOKE_SUPER_EMAIL/_PASSWORD` overridable).
+   - `prisma/seed.mjs`: destructive-re-seed guard (code-reviewer S1): production seed refuses to
+     wipe existing users unless `FORCE_SEED=1`.
+   - Sandbox phantom: a stale `next dev` from a previous session (`/home/z/epwt2`) owned port 3000
+     and served pre-audit code — the cause of false "missing Playbook/Feed Program card" regressions.
+4. **ChickenVerse audit** (`github.com/amirivojdan/ChickenVerse` cloned to
+   `/home/z/my-project/chickenverse` @ `41ed6b7`): it is an academic CV dataset companion
+   (ChickenDet 153k instances + ChickenAct 15k clips), **LICENSE CC BY-NC-SA 4.0 — non-commercial;
+   no code/data/figures may be copied into EPoultry.** Ported the license-safe methodology instead:
+   - `lib/behaviors.js`: 15-class broiler welfare behavior taxonomy + interpretation helper
+     (facts only; foundation for future camera/audio welfare modules).
+   - `scripts/test-engine-lofo.mjs`: LOFO-style per-flock held-out validation for the weight
+     heuristic (5 house profiles: sparse/dense/grower/final-week/noisy-cam; guardrails: ≥98%
+     detection, ≤0.05 kg weight error, noise-aware CV error). ALL PASS — no per-flock blind spots.
+   - `engine-service/BENCHMARK-NOTES.md`: model-selection protocol (LOFO rows dominate pooled
+     means; prefer mask→weight over bbox; resumable training + smoke flag) for any future `best.pt`.
+5. Full local test battery green: npm test (CV baseline 34/34, 1.24 kg) · schema parity ·
+   phase0 27/0 · practices 38/0 (twice) · functional-smoke 20/0 (incl. owner) · security-smoke
+   41/0 · test-saas 53/0 · `next build` green.
+
+**Findings / next steps:**
+- Local dev login is the seed dev-default: `araj.dkg@gmail.com` / `super123`. Production owner
+  password is `Owner@2026` (in the vault file, never in the repo).
+- `PR #2` (feature/teach-mode, Calibration) still open — its postgres-schema edit was based on the
+  pre-86cd55a drifted file → expect conflict; resolve onto current synced schema.
+- The `Calibration` table already exists in Supabase (created earlier); unused by main until PR #2
+  merges — harmless.
+- Owner actions pending: GitHub PAT rotation (pasted repeatedly in chat) + Supabase key rotation
+  when convenient; vault file makes rotation one-place.

@@ -23,6 +23,22 @@ for i in 1 2 3 4 5 6; do
 done
 J="-b /tmp/reg.jar -H Content-Type:application/json"
 
+# Owner assertion (code-reviewer S2): the platform owner account must be able
+# to sign in and hold SUPER_ADMIN after every regression run. Credentials are
+# the seed defaults (dev: super123) — override via env on custom seeds.
+SUPER_EMAIL="${SMOKE_SUPER_EMAIL:-araj.dkg@gmail.com}"
+SUPER_PASSWORD="${SMOKE_SUPER_PASSWORD:-super123}"
+for i in 1 2 3; do
+  scode=$(curl -s -c /tmp/super.jar -o /tmp/super-resp.json -w "%{http_code}" -X POST -H 'Content-Type: application/json' -d "{\"email\":\"$SUPER_EMAIL\",\"password\":\"$SUPER_PASSWORD\"}" "$BASE/api/auth/login")
+  [ "$scode" = "200" ] && break
+  sleep 15
+done
+[ "$scode" = "200" ] && ok "owner login ($SUPER_EMAIL)" || bad "owner login ($SUPER_EMAIL): $scode"
+role=$(curl -s -b /tmp/super.jar "$BASE/api/auth/me" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{console.log(JSON.parse(s).user.role)}catch{console.log('ERR')}})")
+[ "$role" = "SUPER_ADMIN" ] && ok "owner role SUPER_ADMIN" || bad "owner role: $role"
+astats=$(curl -s -b /tmp/super.jar -o /dev/null -w "%{http_code}" "$BASE/api/admin/stats")
+[ "$astats" = "200" ] && ok "owner can read /api/admin/stats" || bad "admin stats: $astats"
+
 echo "== Create flock =="
 R=$(curl -s $J -X POST -d '{"breed":"Ross308","startDate":"2026-12-20","chickCount":500,"chickCost":38.5,"vaccinationMode":"TEMPLATE","vaccineProgram":"standard","feedPreset":"extended-14ps"}' "$BASE/api/flocks")
 FID=$(echo "$R" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{const j=JSON.parse(s);console.log(j.id)}catch{console.log('ERR')}})")

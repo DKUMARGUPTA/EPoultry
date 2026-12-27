@@ -28,6 +28,17 @@ async function main() {
   const login = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'farmer@taulcam.app', password: 'demo123' }) });
   ok('login farmer', login.status === 200, JSON.stringify(login.body));
 
+  // Reality-checker fix: remove residue from previously aborted runs so the
+  // seeded-flock assertions stay deterministic even after a crash mid-suite.
+  console.log('— residue cleanup (crash-safe re-runs) —');
+  const preFlocks = await api('/api/flocks');
+  for (const f of preFlocks.body || []) {
+    if (!['FLC-2026-001', 'FLC-2026-002', 'FLC-2026-003'].includes(f.code)) {
+      const del = await api(`/api/flocks/${f.id}`, { method: 'DELETE' });
+      ok(`residue cleanup ${f.code}`, del.status === 200, `status ${del.status}`);
+    }
+  }
+
   console.log('— seeded flocks have feed programs —');
   const flocks = await api('/api/flocks');
   ok('3 seeded flocks', flocks.body.length === 3, `got ${flocks.body.length}`);
@@ -77,7 +88,7 @@ async function main() {
   ok('create flock economy-3ph + NONE', newFlock.status === 201 && newFlock.body.vaccinationMode === 'NONE');
   ok('new flock has 3 phases starting day 1', newFlock.body.feedPhases.length === 3 && newFlock.body.feedPhases[0].startDay === 1);
   ok('new flock has zero vaccine tasks', newFlock.body.vaccines.length === 0);
-  await api(`/api/flocks/${newFlock.body.id}`, { method: 'DELETE' });
+  await api(`/api/flocks/${newFlock.body.id}`, { method: 'DELETE', jar: login.jar });
 
   console.log('— page rendering —');
   for (const [name, path] of [
