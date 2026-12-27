@@ -163,3 +163,52 @@ retries eventually succeed, Prisma Rust engine does not).
   merges — harmless.
 - Owner actions pending: GitHub PAT rotation (pasted repeatedly in chat) + Supabase key rotation
   when convenient; vault file makes rotation one-place.
+
+## 2026-12-27 — cv-skills audit: quality gate, blob-split v2, fecal retune, test-infra fixes
+
+**Repo state:** main @ this commit (clean worktree `/home/z/epwt` off `c9ea256`).
+
+**Audit:** `roboflow/computer-vision-skills` cloned to `/home/z/my-project/cv-skills` @ `c3b57b9`.
+Verdict: it is a **docs-only catalog of 14 agent playbooks for the Roboflow cloud platform**
+(MCP/OAuth/API-key workflows) — zero runnable CV algorithm code; 13/14 skills are cloud-bound.
+LICENSE = **Apache-2.0 (permissive)**: concepts may be ported freely; verbatim doc-text reuse
+would need attribution; "Roboflow" branding must not be used. Kept as read-only reference.
+
+**Implemented (license-safe, first-party code):**
+1. `lib/image-quality.js` — pre-flight scan quality gate (brightness/contrast/edge-density/
+   coverage; block vs warn + retake guidance). Wired into `components/analyzer-client.js`
+   (weight scans) and `components/fecal-client.js` (disease scans): dark/blurry/washed-out
+   photos can no longer produce confident-but-wrong results. Provenance: quality-gating +
+   SAHI-style splitting + Time-in-Zone concepts documented in the catalog (industry-standard
+   techniques; no code/text copied).
+2. `lib/engine.js` merged-blob split **v2** — geometry-aware: bbox fill-ratio + aspect decide
+   merged-cluster vs close-up-single bird; virtual birds now distribute along the split axis
+   (no stacked overlay); close-up singles are no longer phantom-split. Golden baseline
+   (34/34, 1.24 kg) and LOFO suite unchanged-green.
+3. Fecal classifier retune, guarded by a new **eval harness** (`scripts/test-fecal-eval.mjs`,
+   "suite only grows"): green bile-stained droppings and excess white urates now penalize the
+   Healthy score (classic anorexia/salmonellosis signals were previously outvoted by brown
+   dominance); Salmonella weighs green/urate signals higher. Orange-only tinge stays Healthy
+   (diet pigment) — adjudicated in fixtures.
+4. New suites: `test-image-quality.mjs` (16/0), `test-blob-split.mjs` (13/0), `test-fecal-eval.mjs`
+   (62/0).
+
+**Test-infra bugs fixed (found by running the suites):**
+- `scripts/test-saas.sh` **hardcoded `DELETE /api/flocks/3`** — silently deleted the SEEDED flock
+  on every fresh-DB run (green while eating data). Now deletes the flock the run created.
+- `test-saas.sh` idempotency: fixed egg date + fixed farm name caused rerun 409s → unique-per-run
+  identifiers + before/after growth assertions; team-add bumps farm to ENTERPRISE first (member
+  cap), flywheel response count is GLOBAL (documented, strict-growth assert).
+- Rate-limit-aware logins (retry through 429s) in `test-saas.sh` + `test-practices.mjs`;
+  practices residue cleanup guards non-array error bodies.
+- Battery protocol: run saas BEFORE security-smoke (the latter probes the register limiter);
+  full green requires a fresh server or 30 min idle — 429s on back-to-back runs are the
+  security feature working, documented in the suite header.
+
+**Battery (final, clean state):** image-quality 16/0 · blob-split 13/0 · fecal-eval 62/0 ·
+math+engine (CV baseline 34/1.24) · LOFO PASS · phase0 27/0 · practices 39/0 · smoke 20/0 ·
+security 41/0 · saas 52/0 · `next build` green.
+
+**Not ported (documented for later):** perspective/distance calibration (feeder-line tap →
+px-per-cm), zone occupancy welfare maps (needs ShedZone schema), ByteTrack-lite unique counter,
+egg-counting scan, litter-condition score, self-hosted Roboflow inference adapter (optional).

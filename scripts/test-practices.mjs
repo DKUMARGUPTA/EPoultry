@@ -25,14 +25,23 @@ async function api(path, opts = {}) {
 
 async function main() {
   console.log('— login —');
-  const login = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'farmer@taulcam.app', password: 'demo123' }) });
+  // Rate-limit aware: brute-force protection correctly throttles repeated test
+  // logins from localhost; wait out the window instead of failing the suite.
+  let login = null;
+  for (let i = 1; i <= 6; i++) {
+    login = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'farmer@taulcam.app', password: 'demo123' }) });
+    if (login.status === 200) break;
+    console.log(`  (login ${login.status} — waiting 20s for rate-limit window, try ${i})`);
+    await new Promise((r) => setTimeout(r, 20000));
+  }
   ok('login farmer', login.status === 200, JSON.stringify(login.body));
 
   // Reality-checker fix: remove residue from previously aborted runs so the
   // seeded-flock assertions stay deterministic even after a crash mid-suite.
   console.log('— residue cleanup (crash-safe re-runs) —');
   const preFlocks = await api('/api/flocks');
-  for (const f of preFlocks.body || []) {
+  const residueList = Array.isArray(preFlocks.body) ? preFlocks.body : [];
+  for (const f of residueList) {
     if (!['FLC-2026-001', 'FLC-2026-002', 'FLC-2026-003'].includes(f.code)) {
       const del = await api(`/api/flocks/${f.id}`, { method: 'DELETE' });
       ok(`residue cleanup ${f.code}`, del.status === 200, `status ${del.status}`);

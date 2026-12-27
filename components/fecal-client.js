@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { assessScanQuality } from '@/lib/image-quality';
 
 // Pixel-bucket feature extraction for fecal screening (builtin-fecal-v1 pipeline).
 function extractFeatures(img) {
@@ -98,6 +99,15 @@ export default function FecalClient({ flocks }) {
       img.src = preview;
       await img.decode();
       const { features } = extractFeatures(img);
+      // Quality gate: same discipline as the weight analyzer — a dark, flat or
+      // blurry dropping photo must not produce a disease screening result.
+      const q = assessScanQuality(features, { module: 'fecal' });
+      if (!q.ok) {
+        setErr(q.issues.filter((i) => i.severity === 'block').map((i) => i.message).join(' '));
+        setResult(null);
+        setBusy(false);
+        return;
+      }
       const res = await fetch('/api/analyze-fecal', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

@@ -3,6 +3,7 @@
 import { useRef, useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { BREEDS, getExpectedWeight } from '@/lib/growth';
+import { assessScanQuality, computeImageStats } from '@/lib/image-quality';
 
 const W_MAX = 880;
 const CV_W = 520; // processing width for blob detection
@@ -19,6 +20,7 @@ export default function AnalyzerClient({ flockOptions, initial }) {
   const [result, setResult] = useState(null);
   const [logs, setLogs] = useState(['⚙ TaulCam v7.0 — AI Flock Analyzer ready']);
   const [saveMsg, setSaveMsg] = useState('');
+  const [qBlocked, setQBlocked] = useState(null);
   const [drag, setDrag] = useState(false);
   const [breedSuggest, setBreedSuggest] = useState(null);
   const [contribMsg, setContribMsg] = useState('');
@@ -113,7 +115,7 @@ export default function AnalyzerClient({ flockOptions, initial }) {
         if (blobs.length >= 400) break;
       }
     }
-    return { blobs, coverage: maskCount / (pw * ph), pw, ph, minArea };
+    return { blobs, coverage: maskCount / (pw * ph), pw, ph, minArea, stats: computeImageStats(d, pw, ph) };
   }
 
   async function analyze() {
@@ -125,6 +127,18 @@ export default function AnalyzerClient({ flockOptions, initial }) {
     const det = detectBlobs(cv);
     detRef.current = det;
     log(`   Bird-like coverage: ${(det.coverage * 100).toFixed(1)}% · regions: ${det.blobs.length} (min area ${det.minArea}px)`, setLogs);
+
+    // Quality gate: a dark/blurry/washed-out photo must never produce a scan.
+    const q = assessScanQuality({ ...det.stats, coverage: det.coverage, blobCount: det.blobs.length }, { module: 'weight' });
+    log(`   Photo quality: ${q.score}/100`, setLogs);
+    for (const issue of q.issues) log(`   ${issue.severity === 'block' ? '⛔' : '⚠️'} ${issue.message}`, setLogs);
+    if (!q.ok) {
+      setResult(null);
+      setQBlocked(q);
+      setBusy(false);
+      return;
+    }
+    setQBlocked(null);
 
     const jpeg = cv.toDataURL('image/jpeg', 0.85);
     const payload = {
@@ -317,6 +331,16 @@ export default function AnalyzerClient({ flockOptions, initial }) {
 
         <div id="log">{logs.join('\n')}</div>
       </div>
+
+      {qBlocked && (
+        <div className="card">
+          <h3>Photo quality too low — scan stopped</h3>
+          {qBlocked.issues.filter((i) => i.severity === 'block').map((i, k) => (
+            <div className="warning" key={k}>{i.message}</div>
+          ))}
+          <div className="small">Photo quality score: {qBlocked.score}/100. Fix the issues above and analyze again.</div>
+        </div>
+      )}
 
       {result && (
         <div className="card">
