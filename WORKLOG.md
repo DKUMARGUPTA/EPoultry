@@ -86,3 +86,20 @@ still open, awaiting Qwen review.
   bootstrap only via `node prisma/seed.mjs` with `FORCE_SEED=1` if wanted. Token rotation
   (GitHub/Supabase — chat-exposed today) still pending.
 
+
+## 2026-12-27 — Platform owner account set (owner instruction: "super admin owner banao mujhe araj.dkg@gmail.com")
+
+**Repo state:** `main` @ `623d869` (pushed via temp worktree off remote `main`; sandbox parent
+repo is git-contaminated with UUID snapshot history that tracks `.env`/`skills`/`upload` — NEVER
+push local `main` from `/home/z/my-project`; push only from a clean clone/worktree).
+
+**What was done:**
+1. `prisma/seed.mjs`: default `SUPER_ADMIN_EMAIL` changed `super@taulcam.app` → **`araj.dkg@gmail.com`**
+   (platform owner, `SUPER_ADMIN`). Display name via new `SUPER_ADMIN_NAME` (default
+   "Araj (Platform Owner)"). Phase 0 prod-safety untouched (env password / one-time random print).
+2. Local dev DB (`taulcam/prisma/dev.db`) re-seeded with owner account; login verified
+   (`Owner@2026` hash PASS).
+3. Live Supabase DB still 0 rows — owner account NOT yet created in production. Needs Supabase
+   pooler connection string re-shared by owner, then run:
+   `NODE_ENV=production SEED_DEMO=1 SUPER_ADMIN_PASSWORD=… node prisma/seed.mjs`
+   (password policy: ≥8 chars, letters+digits; suggested `Owner@2026` unless owner picks another).
