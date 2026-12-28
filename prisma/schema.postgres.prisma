@@ -41,6 +41,8 @@ model Farm {
   analysisResults AnalysisResult[]
   journalEntries  JournalEntry[]
   taxRates        TaxRate[]
+  stockLots       StockLot[]
+  stockMoves      StockMove[]
 }
 
 model User {
@@ -362,4 +364,69 @@ model PasswordResetToken {
   createdAt DateTime  @default(now())
 
   @@index([userId])
+}
+
+// ---------------- ERP Phase B: inventory subledger ----------------
+// Stock on hand is ALWAYS derived as Σ StockMove (skills/inventory/SKILL.md) —
+// there is no mutable quantity column anywhere. qtyIn records what arrived;
+// everything after that is a move (IN/OUT/ADJUST/WASTE). Quantities are integer
+// base units (grams feed, doses vaccine, tablets medicine, pieces eggs) held in
+// BigInt end to end; money is integer paise (BigInt) per lib/money.js.
+model StockLot {
+  id            Int       @id @default(autoincrement())
+  farmId        Int
+  farm          Farm      @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  kind          String    // FEED | MEDICINE | VACCINE | EGG
+  itemCode      String    // stable per-farm item key, e.g. FEED-STARTER, VACC-NDV
+  itemName      String
+  unit          String    // GRAM | DOSE | TABLET | PIECE
+  qtyIn         BigInt    // base units received — never mutated after creation
+  lotCostPaise  BigInt    @default(0) // TOTAL purchase cost of qtyIn units, integer paise
+                              // (per-GRAM unit cost would round — feed is priced per kg,
+                              // so the lot carries its exact total; per-move costs are
+                              // allocated proportionally with exact integer splits).
+                              // EGG production lots stay 0 (nil cost).
+  supplierName  String?
+  lotNo         String?
+  expiryDate    DateTime? // MEDICINE/VACCINE: FEFO driver; null for FEED/EGG
+  receivedAt    DateTime  @default(now())
+  sourceType    String    @default("MANUAL") // MANUAL | EGG_RECORD
+  sourceId      Int?
+  moves         StockMove[]
+
+  @@index([farmId])
+  @@index([farmId, kind, itemCode])
+  @@index([farmId, expiryDate])
+}
+
+// The move is the physical fact. On-hand = Σ IN − Σ OUT − Σ WASTE ± Σ ADJUST
+// per lot. Corrections happen as new ADJUST rows with a memo — moves are never
+// edited or deleted. Generated moves carry sourceKey (e.g. "daily-entry:12:d5")
+// so re-running a generator never double-posts even if the source row was
+// deleted and re-created (sourceId alone would not survive that).
+model StockMove {
+  id         Int      @id @default(autoincrement())
+  farmId     Int
+  farm       Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  lotId      Int
+  lot        StockLot @relation(fields: [lotId], references: [id], onDelete: Cascade)
+  kind       String   // IN | OUT | ADJUST | WASTE
+  qty        BigInt   // base units; positive for IN/OUT/WASTE, signed for ADJUST
+  costPaise  BigInt   @default(0) // money fact of THIS move: IN = lot total cost;
+                              // OUT/WASTE = proportional share (cumulative-exact:
+                              // Σ costs over a lot's life == its lotCostPaise);
+                              // ADJUST signed; 0 = nil-cost (subledger only)
+  date       DateTime @default(now())
+  sourceType String   @default("MANUAL") // MANUAL | DAILY_ENTRY | VACCINE_TASK | EGG_RECORD
+  sourceId   Int?
+  sourceKey  String?  // semantic idempotency key for generated moves
+  userId     Int?
+  actor      String?
+  memo       String?  // mandatory for ADJUST/WASTE — why the number changed
+
+  @@index([farmId])
+  @@index([lotId])
+  @@index([farmId, kind, date])
+  @@index([farmId, sourceKey])
+  @@unique([sourceKey, lotId, kind])
 }

@@ -77,6 +77,9 @@ jobs:
       - name: ERP reorder engine
         run: node scripts/test-reorder.mjs
 
+      - name: ERP inventory — FIFO/FEFO, shortfall policy, postings
+        run: node scripts/test-inventory.mjs
+
       # Production build with a throwaway SQLite file DB (Next.js build itself
       # does not touch the DB, but Prisma client generation needs a datasource).
       - name: Next.js build
