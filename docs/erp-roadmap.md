@@ -140,11 +140,21 @@ Installed permanently in this repo:
 Rule going forward: **no ERP code lands without the relevant skill's checklist having been
 run**, and WORKLOG records which skill was used.
 
-## 5. Open decisions for Deepak (blocking nothing below Phase A)
+## 5. Owner decisions — RESOLVED 2026-12-28
 
-1. Approve Phase A scope (ledger core, minimal UI) as the next code phase.
-2. CoA numbering scheme (default proposed above).
-3. Money representation confirmation (integer paise + BigInt + `lib/money.js`).
-4. GST: which sales streams need invoicing first (eggs? live birds? manure?), and who verifies
-   the initial `TaxRate` table values.
-5. Reorder alerts: needed at launch or later?
+| Decision | Owner's call | Consequence |
+|---|---|---|
+| Phase A (ledger core) | **APPROVED** | Built this session: `JournalEntry`/`JournalLine` models (both schemas, parity green), `lib/money.js`, `lib/ledger/postEntry.js` (post / reverse / trial balance), `scripts/test-ledger.mjs` (+ SQLite integration lane), CI lanes added |
+| GST invoicing scope | **BIRD SALES ONLY first** | `TaxRate` model is data-driven (farmId-null platform defaults; rates set/verified by the farm's CA — the app never hardcodes tax law). `lib/gst.js` ships bird-sale invoice math (`buildInvoice`, half-up paise rounding). Egg/manure invoicing stays out of scope until the owner asks |
+| Reorder alerts | **NOW** | `lib/inventory/reorder.js` pure engine shipped + fixture-tested today (CRITICAL/LOW/OK/DEAD/NO_DATA, lead-time + safety-stock math, expiry flags). UI/API wiring lands with Phase B `StockLot` — alerts cannot run on stock tables that do not exist yet, so the engine ships first and plugs in |
+
+Remaining open (owner, non-blocking): CoA numbering tweaks (default proposed in `skills/accounts/SKILL.md`), initial `TaxRate` values sign-off, Phase B start date.
+
+## 6. Next-CV note (owner screenshot, 2026-12-28)
+
+The owner's phone run of the fixed CV-0 demo (`scripts/cv-fixtures/owner-shed-20261228.jpg`)
+confirms the dense-flock fix works (7 birds vs 1 before) and exposes the next pipeline
+improvement: COCO class confusion — white broilers detected but labelled `sheep ×13`,
+`dog ×2`, `bear ×2`, `horse ×1`, `teddy bear ×1`. CV-0.1 candidate: a "poultry candidate
+union" that counts livestock-adjacent classes as birds in farm mode (honest interim
+improvement, clearly labelled). The real fix remains CV-1 fine-tuning on farm photos.

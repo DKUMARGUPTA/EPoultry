@@ -27,6 +27,8 @@ model Farm {
   audioScans    AudioScan[]
   settings      AppSetting[]
   analysisResults AnalysisResult[]
+  journalEntries  JournalEntry[]
+  taxRates        TaxRate[]
 }
 
 model User {
@@ -276,4 +278,59 @@ model ActivityLog {
   createdAt DateTime @default(now())
 
   @@index([farmId, createdAt])
+}
+
+// ---------------- ERP Phase A: ledger core (owner-approved 2026-12-28) ----------------
+// Every financial fact lands here exactly once (see skills/ledger/SKILL.md).
+// Money is integer paise (BigInt) — never Float. Lines are immutable: corrections
+// happen via reversal entries linked by reversedById, never via edits.
+model JournalEntry {
+  id           Int           @id @default(autoincrement())
+  farmId       Int
+  farm         Farm          @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  date         DateTime
+  memo         String
+  sourceType   String        @default("MANUAL") // MANUAL | DAILY_ENTRY | EGG_SALE | BIRD_SALE | SETTLEMENT | BILL | PAYMENT | STOCK_MOVE
+  sourceId     Int?          // id of the originating row (e.g. DailyEntry.id)
+  status       String        @default("POSTED") // POSTED | REVERSED
+  reversedById Int?          @unique // id of the reversal entry that cancels this one
+  userId       Int?          // loose ref (ActivityLog pattern) — no FK
+  actor        String?
+  createdAt    DateTime      @default(now())
+  lines        JournalLine[]
+
+  @@index([farmId, date])
+  @@index([farmId, status])
+  @@index([sourceType, sourceId])
+}
+
+model JournalLine {
+  id          Int          @id @default(autoincrement())
+  entryId     Int
+  entry       JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  accountCode String       // chart-of-accounts code, e.g. "1020" (skills/accounts/SKILL.md)
+  debitPaise  BigInt       @default(0)
+  creditPaise BigInt       @default(0)
+  memo        String?
+
+  @@index([entryId])
+  @@index([accountCode])
+}
+
+// Data-driven GST rates (owner decision 2026-12-28: bird sales first).
+// farmId = null is the platform-default row (AppSetting precedent). Rates are
+// set/verified by the farm's CA — the app never hardcodes tax law.
+model TaxRate {
+  id            Int       @id @default(autoincrement())
+  farmId        Int?
+  farm          Farm?     @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  code          String    // e.g. BIRD_SALE | FEED_PURCHASE | MEDICINE_PURCHASE
+  name          String
+  ratePct       Float     // percent (0, 5, 12…) — confirm with CA before first invoice
+  hsnCode       String?
+  effectiveFrom DateTime  @default(now())
+  active        Boolean   @default(true)
+
+  @@unique([farmId, code])
+  @@index([farmId])
 }

@@ -28,3 +28,5 @@ npm-debug.log*
 # best.pt (chicken-trained): https://huggingface.co/IceKhoffi/chicken-object-detection-yolov11s
 engine-service/*.pt
 engine-service/__pycache__
+prisma/tmp-*.db
+prisma/tmp-*.db-journal

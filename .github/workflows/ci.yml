@@ -63,6 +63,16 @@ jobs:
       - name: LOFO held-out validation
         run: node scripts/test-engine-lofo.mjs
 
+      # ---- ERP Phase A (ledger core) — pure suites, DB-free ----
+      - name: ERP ledger — validation, reversals, trial balance
+        run: node scripts/test-ledger.mjs
+
+      - name: ERP GST — bird-sale invoice math
+        run: node scripts/test-gst.mjs
+
+      - name: ERP reorder engine
+        run: node scripts/test-reorder.mjs
+
       # Production build with a throwaway SQLite file DB (Next.js build itself
       # does not touch the DB, but Prisma client generation needs a datasource).
       - name: Next.js build

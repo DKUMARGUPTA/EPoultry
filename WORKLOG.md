@@ -351,3 +351,38 @@ subledgers.
 
 **Rule going forward:** ERP code lands only through the relevant skill's checklist; WORKLOG
 records the skill used. Non-docs code changes in this commit: none.
+
+## 2026-12-28 — ERP Phase A built (ledger core) + GST birds-only + reorder engine + owner CV fixture
+
+**Trigger:** owner approved the three open decisions — Phase A (ledger core) YES, GST
+invoicing birds-only first, reorder alerts NOW — and attached the phone screenshot of the
+fixed CV-0 demo as input for next pipeline work.
+
+**1. Ledger core (Phase A, both schemas, parity green):**
+- Models: `JournalEntry` (farmId, date, memo, sourceType/sourceId, status POSTED|REVERSED,
+  reversedById @unique, actor) + `JournalLine` (accountCode, debitPaise/creditPaise BigInt)
+  + `TaxRate` (farmId-null platform defaults, code/name/ratePct/hsnCode — data-driven, no
+  hardcoded tax law). Farm back-relations added. `check-schema-parity.sh` → OK; prod DB
+  push for these tables happens with the next deploy or `prisma db push` (no data yet).
+- `lib/money.js` — integer-paise discipline (BigInt), toPaise half-up, en-IN formatting.
+- `lib/ledger/postEntry.js` — the ONE posting path: validateLines (≥2 legs, one side >0
+  per leg, Σdebit=Σcredit), postEntry (+audit row in same tx), reverseEntry (counter-entry
+  + REVERSED flip; @unique makes double-reversal impossible), trialBalance (POSTED only).
+- `lib/gst.js` — bird-sale invoice math: per-line half-up paise rounding, buildInvoice,
+  nextInvoiceNo (real YYYY-MM validated). Rates come from TaxRate rows — CA sign-off noted.
+- `lib/inventory/reorder.js` — pure reorder engine (leadTime+safety+target days, CRITICAL/
+  LOW/OK/DEAD/NO_DATA, expiry warnings, multi-lot aggregation). Phase B wires it to StockLot.
+- Tests (all green, CI lanes added to ci.yml): `test-ledger.mjs` (pure 15/0 + SQLite
+  integration lane: post/reverse/trial-balance/double-reverse-rejected — all pass),
+  `test-gst.mjs` 21/0, `test-reorder.mjs` 15/0. Fixture-assertion bugs in the tests
+  themselves caught and fixed before commit (test-first discipline working).
+
+**2. Owner decisions recorded:** `docs/erp-roadmap.md` §5 rewritten as RESOLVED table;
+§6 added — CV-0.1 note (COCO class confusion on white broilers: sheep ×13 / dog ×2 /
+bear ×2 / horse ×1 / teddy bear ×1 vs bird ×7; poultry-candidate-union candidate fix;
+CV-1 fine-tune remains the real fix). Fixture saved: `scripts/cv-fixtures/
+owner-shed-20261228.jpg` (+README) — 7 birds, 10 passes, 6302 ms phone WASM proof.
+
+**3. Not done this session (honest):** no API routes/UI for journal entries yet (Phase A
+lib + models + tests only — routes land with the posting integrations in Phase B/C);
+reorder UI needs Phase B stock tables; TaxRate seed values need owner/CA sign-off.
