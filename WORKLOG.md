@@ -456,3 +456,90 @@ unit-tests.js 13/13, real-ONNX e2e no regression. Demo synced public/ + download
 **4. CV-1 ask (owner):** collect ORIGINAL shed photos (not screenshots), 50–100 varied
 shots — distances, lighting, flock densities — as the fine-tuning training set. AGPL
 license decision (Ultralytics vs Apache-2.0 alternatives like YOLOX/RF-DETR) still open.
+
+## 2026-12-28 (night) — login unblocked (real bug found), one-time password reset shipped, professional landing page
+
+**Trigger:** owner report — "login nahi ho raha hai, homepage bahut bakwas lag raha hai, professional banao."
+
+**1. Login root cause (definite bug, fixed):**
+- `middleware.js` bounced any request with a session cookie away from `/login` →
+  `/`. Middleware can only see cookie PRESENCE, not validity — a stale/expired
+  cookie (cleared sessions, password rotation, another device) put the user in a
+  permanent `/login → /` loop: the sign-in form was unreachable. The login page
+  already redirects valid sessions client-side via `/api/auth/me` (authoritative),
+  so the edge bounce was redundant. Removed; regression-tested
+  (`stale cookie → /login returns 200, no 307` in the new auth-flow lane).
+- `components/nav.js` had the same trap client-side: its 401-guard redirected
+  anonymous users away from ANY non-public path — including the new `/reset`
+  page. `/reset` added to PUBLIC_PAGES (the recovery path must never be gated).
+- Second factor: the owner password was ROTATED on 2026-12-27 (`145a691` — it had
+  leaked in chat/worklog). The vault credential was verified live against prod
+  twice today: login → 200 SUPER_ADMIN, session cookie set, farm query fine.
+  Login API + DB + sessions were never broken; the trap + unknown rotated
+  password together produced "login nahi ho raha hai".
+
+**2. One-time password reset flow (no email infra in the stack — links are
+admin-issued and shared in person / WhatsApp, consumed on a public page):**
+- New `PasswordResetToken` model (both schemas, parity OK) — raw token shown
+  exactly once, only its SHA-256 hash stored, single-use, 30-min expiry, one
+  outstanding token per user, user-delete cascades. **Pushed to Supabase prod
+  additively (0 rows):** PK + `tokenHash` UNIQUE + FK CASCADE + userId idx
+  verified in pg_catalog; script kept at sandbox `scripts/push-auth-reset-prod.js`.
+- Split libs: `lib/password.js` (pure primitives — plain-node importable;
+  `next/headers` is unresolvable from a bare node process, which broke the first
+  test attempt) + `lib/password-reset.js` (issuance/consumption); `lib/auth.js`
+  re-exports so route imports are unchanged.
+- Routes: `POST /api/team/reset` (FARM_ADMIN+ own farm; SUPER_ADMIN anywhere
+  INCLUDING self — the platform-owner lockout escape hatch; farm admins are
+  pointed to Settings for self), `POST /api/auth/reset` (public consume —
+  generic errors, rate-limited per IP, kills ALL sessions on success),
+  `POST /api/auth/change-password` (Settings; requires the CURRENT password;
+  keeps the current session, drops every other device).
+- UI: `/reset` page (token + confirm), "Reset pw" buttons in Team + Admin
+  consoles (shown-once link panel with copy), Settings "Security" card, login
+  page "Forgot password?" guidance box + SHOW/HIDE password + branded error box.
+
+**3. Professional landing page (`app/page.js` Landing + landing CSS in
+`globals.css`):** full-bleed gradient hero + honest stats strip (6 modules /
+3 AI scanners / 2 breed standards / free in beta — all verifiable, no invented
+numbers), dashboard-preview mock (captioned as preview), six-module feature
+grid, 3-step how-it-works, CTA band, footer. Mobile-first; appbar CTAs survive
+the ≤560px `hbadge` hide via a new `lpnav` class. Brand consolidated to
+**EPoultry** across user-facing surfaces (nav, login, metadata, reports,
+pricing, analyzer, health); code comments untouched. Screenshot-verified
+desktop + mobile.
+
+**4. Test hardening (full lane green: math 37 · auth-reset 32 · functional 20 ·
+practices 38 · phase0 27 · security 41 · saas 52):**
+- `test-auth-reset.mjs` — pure (policy + hashing) + SQLite-conditional
+  integration lane (7 rejection/consumption/cascade paths); added to CI.
+- `test-auth-flow.sh` — server e2e (register → change-password → team reset →
+  consume → single-use/reuse/garbage/expired → stale-cookie middleware →
+  landing/login/reset page assertions; super-admin self-reset when
+  SUPER_ADMIN_PASSWORD is seeded). Runs FIRST in the lane for untouched
+  rate-limit buckets.
+- **Rate-limit isolation:** every server suite now sends a unique
+  `X-Forwarded-For` (`clientIp` honors it) — suites were eating each other's
+  buckets (register 4/30min per IP: security-smoke consumed 3 → saas 429s).
+- **Orphan-server incident (2026-12-28):** `npm run start` + `kill $!` leaves
+  the `next-server` child alive; the next lane's health poll passed against the
+  STALE process (EADDRINUSE ignored) and ran on accumulated in-memory buckets —
+  cascade of phantom 429/401s. Fixed: pkill guard + `npx next start` so $! is
+  the real PID + unconditional fresh `dev.db` (this sandbox leaks a
+  DATABASE_URL into the shell env; the lane must never honor it — it wipes).
+- Super-admin password parametrized in functional/saas/phase0 suites (was the
+  literal `super123`, dead since the rotation); fixed pre-existing `$RUN`
+  single-quote expansion bugs in test-saas.sh §8b (the login/duplicate-email
+  checks sent a literal `owner-$RUN@…` email — saas could never be 52/52 since
+  that section landed).
+
+**5. Prod verified live after deploy of `83a9d52` (CI success):** landing hero
+present, `/reset` 200, stale-cookie `/login` 200, health ok `EPoultry 7.1.0`;
+owner login 200; `POST /api/team/reset` self → real one-time link issued and
+handed to the owner in chat (never a static password).
+
+**6. Still pending (honest):** Phase B StockLot/StockMove (+ FIFO + reorder UI
+wiring); TaxRate seed rows (CA sign-off); ledger API routes/UI (Phase B/C);
+CV-1 fine-tune (owner photo collection 50–100 originals; AGPL decision open);
+email provider decision (Resend) if email-based forgot-password + notifications
+are wanted — the admin-issued link flow above works without it.
