@@ -1,4 +1,4 @@
-import SettingsClient from '@/components/settings-client';
+import SettingsClient, { ChangePassword } from '@/components/settings-client';
 import { redirect } from 'next/navigation';
 import { getSessionUser } from '@/lib/auth';
 import { getSettings } from '@/lib/settings';
@@ -24,6 +24,8 @@ export default async function Settings() {
     <>
       <h1 className="page-title">Settings</h1>
       <div className="page-sub">AI engine configuration and the dataset pipeline behind your future YOLO model</div>
+
+      <ChangePassword />
 
       <SettingsClient initial={initial} role={user.role} />
 

@@ -187,7 +187,7 @@ cd engine-service && uvicorn server:app --host 127.0.0.1 --port 8001`}</pre>
         <div className="flex-between">
           <div>
             <div style={{ fontSize: 30, fontWeight: 900, color: 'var(--primary)' }}>{flywheel?.count ?? '…'}</div>
-            <div className="muted">verified (photo-count, confirmed-weight) pairs collected — these train the next fine-tuned TaulCam vision model.</div>
+            <div className="muted">verified (photo-count, confirmed-weight) pairs collected — these train the next fine-tuned EPoultry vision model.</div>
           </div>
           <button className="btn b-green" onClick={contribute}>Contribute a verified sample</button>
         </div>
@@ -197,5 +197,49 @@ cd engine-service && uvicorn server:app --host 127.0.0.1 --port 8001`}</pre>
         </p>
       </div>
     </>
+  );
+}
+
+/** Self-service password change — requires the current password (SEC hygiene:
+ * a stolen tab cannot rotate the password without knowing the existing one).
+ * All other sessions are signed out on success; the current one survives. */
+export function ChangePassword() {
+  const [form, setForm] = useState({ currentPassword: '', newPassword: '', confirm: '' });
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null); // { ok, text }
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+
+  async function submit(e) {
+    e.preventDefault();
+    setMsg(null);
+    if (form.newPassword !== form.confirm) return setMsg({ ok: false, text: 'The two new passwords do not match' });
+    if (form.newPassword === form.currentPassword) return setMsg({ ok: false, text: 'New password must be different from the current one' });
+    setBusy(true);
+    const res = await fetch('/api/auth/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ currentPassword: form.currentPassword, newPassword: form.newPassword }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) return setMsg({ ok: false, text: data.error || 'Update failed' });
+    setMsg({ ok: true, text: data.message || 'Password updated.' });
+    setForm({ currentPassword: '', newPassword: '', confirm: '' });
+  }
+
+  return (
+    <div className="card">
+      <h3>Security — change your password</h3>
+      <form onSubmit={submit}>
+        <div className="row">
+          <div className="field"><label>Current password</label><input type="password" value={form.currentPassword} onChange={set('currentPassword')} required autoComplete="current-password" /></div>
+          <div className="field"><label>New password (min 8, letters + numbers)</label><input type="password" value={form.newPassword} onChange={set('newPassword')} required minLength={8} autoComplete="new-password" /></div>
+          <div className="field"><label>Confirm new password</label><input type="password" value={form.confirm} onChange={set('confirm')} required minLength={8} autoComplete="new-password" /></div>
+        </div>
+        <button className="btn b-blue mt12" disabled={busy}>{busy ? 'Updating…' : 'Update password'}</button>
+        {msg && <p style={{ marginTop: 10, fontSize: 12.5, fontWeight: 600, color: msg.ok ? 'var(--green-dark)' : '#d93025' }}>{msg.text}</p>}
+        <p className="muted mt8">Changing the password signs out every other device — only this browser stays logged in.</p>
+      </form>
+    </div>
   );
 }

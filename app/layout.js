@@ -3,8 +3,8 @@ import './globals.css';
 import Nav from '@/components/nav';
 
 export const metadata = {
-  title: 'TaulCam v7 — Poultry Farm SaaS Platform',
-  description: 'World-class poultry flock management: AI photo analysis, Poop Scan disease screening, audio health monitoring, egg production, FCR & cost, vaccines, multi-farm SaaS.',
+  title: 'EPoultry — AI Poultry Farm Management',
+  description: 'Run every poultry batch on data, not guesswork: AI weight scans, Poop Scan disease screening, audio health monitoring, daily playbook, egg production, FCR & cost analytics, vaccines, multi-farm SaaS.',
   icons: { icon: '/icon.svg' },
 };
 

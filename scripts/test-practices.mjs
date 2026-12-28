@@ -14,7 +14,7 @@ function ok(name, cond, extra = '') {
 async function api(path, opts = {}) {
   const res = await fetch(BASE + path, {
     ...opts,
-    headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}), ...(opts.headers || {}) },
+    headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.77.0.5', ...(cookie ? { Cookie: cookie } : {}), ...(opts.headers || {}) },
   });
   const setCookie = res.headers.get('set-cookie');
   if (setCookie) cookie = setCookie.split(';')[0];

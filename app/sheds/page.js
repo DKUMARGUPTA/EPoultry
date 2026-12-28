@@ -7,7 +7,7 @@ import { getSessionUser, scopeWhere } from '@/lib/auth';
 import { breedName } from '@/lib/growth';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Sheds — TaulCam' };
+export const metadata = { title: 'Sheds — EPoultry' };
 
 export default async function Sheds() {
   const user = await getSessionUser();

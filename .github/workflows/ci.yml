@@ -63,6 +63,10 @@ jobs:
       - name: LOFO held-out validation
         run: node scripts/test-engine-lofo.mjs
 
+      # ---- Auth — password policy + reset-token hashing (pure, DB-free) ----
+      - name: Auth — password policy & reset tokens
+        run: node scripts/test-auth-reset.mjs
+
       # ---- ERP Phase A (ledger core) — pure suites, DB-free ----
       - name: ERP ledger — validation, reversals, trial balance
         run: node scripts/test-ledger.mjs

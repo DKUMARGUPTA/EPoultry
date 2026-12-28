@@ -7,7 +7,7 @@ import { getExpectedWeight, breedName } from '@/lib/growth';
 import { phaseForDay } from '@/lib/feed';
 import { LineChart, BarChart, SectionCard, RiskChip, Empty, Gauge } from '@/components/charts';
 import { num, kg, fmtDate, timeAgo, flockDayNumber } from '@/lib/format';
-import { IcPlus, IcCamera, IcEgg, IcHealth, IcMicro, IcBird } from '@/components/icons';
+import { IcPlus, IcCamera, IcEgg, IcHealth, IcMicro, IcBird, IcCalc, IcUsers, IcAlert } from '@/components/icons';
 
 export const dynamic = 'force-dynamic';
 
@@ -265,45 +265,132 @@ function flockScopeFor(scope) {
 // ---------------------------------------------------------------------------
 function Landing() {
   const features = [
-    { icon: <IcCamera />, title: 'AI Weight Scan', text: 'Point the camera at the flock — bird detection, average weight, uniformity and CV% against Cobb 430Y / Ross 308 growth standards.' },
-    { icon: <IcHealth />, title: 'Poop Scan', text: 'Photo screening for coccidiosis, salmonella and Newcastle signs, with severity and next-step advice.' },
-    { icon: <IcMicro />, title: 'Audio Health', text: 'A 20-second recording flags respiratory stress before mortality becomes visible.' },
-    { icon: <IcEgg />, title: 'Running Batch Playbook', text: "Today's targets, feed-phase changeovers, vaccination due-lists, deviation alerts and weather advisories — per flock, in one view." },
-    { icon: <IcPlus />, title: 'FCR & Cost Analytics', text: 'Feed conversion, cost per kg live weight and batch P&L — flexible to your own feed phases and practices.' },
-    { icon: <IcBird />, title: 'Multi-tenant SaaS', text: 'Farm admin + workers with role-based access, full audit trail, PDF reports and team management.' },
+    { icon: <IcCamera />, title: 'AI Weight Scan', text: 'Point your phone at the flock — the AI counts birds, estimates average weight and uniformity, and compares growth against Cobb 430Y / Ross 308 standards day by day.' },
+    { icon: <IcHealth />, title: 'Poop Scan', text: 'A litter photo screens for coccidiosis, salmonella and Newcastle signs early — with severity grading and clear next-step advice, not just a scary label.' },
+    { icon: <IcMicro />, title: 'Audio Health', text: 'A 20-second shed recording flags respiratory stress from flock vocalizations — before mortality shows up in your daily counts.' },
+    { icon: <IcEgg />, title: 'Daily Playbook', text: "Today's targets, feed-phase changeovers, vaccination due-lists and deviation alerts for every flock — one screen your supervisor actually follows." },
+    { icon: <IcCalc />, title: 'FCR & Cost Analytics', text: 'Feed conversion, cost per kg live weight and batch P&L — flexible to your own feed phases and prices, so margins are never a surprise at sale day.' },
+    { icon: <IcUsers />, title: 'Team, Roles & Reports', text: 'Owner, manager and worker roles with a full audit trail, plus one-tap PDF reports for buyers, vets, banks and integrators.' },
+  ];
+  const stats = [
+    { v: '6', l: 'Management modules' },
+    { v: '3', l: 'AI health scanners' },
+    { v: '2', l: 'Breed standards built in' },
+    { v: '100%', l: 'Free during beta' },
+  ];
+  const steps = [
+    { title: 'Register your farm', text: 'Create a free account — you become the Farm Admin. Add sheds and flocks with breed, start date and chick count in a couple of minutes.' },
+    { title: 'Log & scan daily', text: 'Mortality, feed and water take 30 seconds. Point the camera for a weight scan; litter and audio clips screen flock health automatically.' },
+    { title: 'Act on data, not instinct', text: 'Growth vs breed standard, FCR, welfare scores and alerts show exactly which flock needs attention today — and what it will cost at sale.' },
   ];
   return (
-    <div>
-      <div className="card" style={{ padding: '38px 30px', textAlign: 'center', background: 'linear-gradient(135deg, var(--primary-soft), #fff 60%)' }}>
-        <span style={{ display: 'inline-flex', width: 64, height: 64, borderRadius: 20, background: 'var(--primary)', color: '#fff', alignItems: 'center', justifyContent: 'center' }}><IcBird /></span>
-        <h1 style={{ fontSize: 30, fontWeight: 800, marginTop: 16, letterSpacing: -0.5 }}>Run every batch on data, not guesswork</h1>
-        <p className="muted" style={{ maxWidth: 640, margin: '10px auto 0', fontSize: 15 }}>
-          EPoultry turns a phone into your flock's control room — AI weight scans, disease screening, daily playbooks,
-          weather advisories and cost analytics, built for how poultry farmers actually work.
-        </p>
-        <div className="row no-print" style={{ justifyContent: 'center', marginTop: 20 }}>
-          <Link className="btn b-blue" href="/register">Create your free farm</Link>
-          <Link className="btn b-grey" href="/login">Sign in</Link>
-          <Link className="btn b-teal sm" href="/pricing">See plans</Link>
-        </div>
-        <div className="muted" style={{ fontSize: 12, marginTop: 12 }}>Everything is free during beta · no credit card needed</div>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))', gap: 12, marginTop: 16 }}>
-        {features.map((f) => (
-          <div key={f.title} className="card" style={{ padding: 18 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span style={{ display: 'inline-flex', width: 38, height: 38, borderRadius: 12, background: 'var(--primary-soft)', color: 'var(--primary)', alignItems: 'center', justifyContent: 'center' }}>{f.icon}</span>
-              <b style={{ fontSize: 14.5 }}>{f.title}</b>
+    <div className="landing">
+      <section className="lp-hero">
+        <div className="lp-hero-inner">
+          <div>
+            <span className="lp-badge">Built for Indian poultry farms · Free during beta</span>
+            <h1>Run every batch on <em>data</em>, not guesswork</h1>
+            <p className="lp-sub">
+              EPoultry turns your phone into the flock&apos;s control room — AI weight scans, disease screening,
+              daily playbooks and cost analytics, made for the way poultry farmers actually work.
+            </p>
+            <div className="lp-cta">
+              <Link className="btn lp-btn-white" href="/register">Create your free farm</Link>
+              <Link className="btn lp-btn-ghost" href="/login">Sign in</Link>
             </div>
-            <p className="muted" style={{ fontSize: 12.5, marginTop: 8, lineHeight: 1.55 }}>{f.text}</p>
+            <div className="lp-trust">No credit card needed · Works on any phone camera · Cobb 430Y &amp; Ross 308 standards built in</div>
           </div>
-        ))}
-      </div>
+          <div>
+            <div className="lp-mock">
+              <div className="lp-mock-top"><IcBird /> Green Valley Poultry <span className="lp-mock-chip">Flock B-12 · Day 24</span></div>
+              <div className="lp-mock-stats">
+                <div><b>4,180</b><span>birds alive</span></div>
+                <div><b>1.12 kg</b><span>avg weight</span></div>
+                <div><b>96%</b><span>uniformity</span></div>
+              </div>
+              <div className="lp-mock-bars">
+                <i style={{ height: '30%' }} className="dim" /><i style={{ height: '38%' }} className="dim" /><i style={{ height: '46%' }} className="dim" />
+                <i style={{ height: '55%' }} className="dim" /><i style={{ height: '66%' }} className="dim" /><i style={{ height: '80%' }} className="dim" />
+                <i style={{ height: '96%' }} />
+              </div>
+              <div className="lp-mock-alert"><IcAlert /> Vaccine due tomorrow — IB booster (Flock B-12)</div>
+            </div>
+            <div className="lp-mock-cap">DASHBOARD PREVIEW — EPOULTRY WEB APP</div>
+          </div>
+        </div>
+      </section>
 
-      <div className="note" style={{ marginTop: 16 }}>
-        <b>Try the demo:</b> hosted demo sites may provide demo sign-ins on the login page — platform console access is never shared publicly.
-      </div>
+      <section className="lp-stats">
+        {stats.map((s) => (
+          <div key={s.l}><b>{s.v}</b><span>{s.l}</span></div>
+        ))}
+      </section>
+
+      <section className="lp-sec">
+        <span className="lp-eyebrow">Everything a broiler farm needs</span>
+        <h2 className="lp-h2">Six modules, one control room</h2>
+        <p className="lp-lede">
+          Each module works alone, but they are built to work together — a weight scan feeds the growth chart,
+          the growth chart feeds FCR, and FCR decides your profit.
+        </p>
+        <div className="lp-grid">
+          {features.map((f) => (
+            <div key={f.title} className="lp-card">
+              <span className="lp-ic">{f.icon}</span>
+              <b className="ft">{f.title}</b>
+              <p>{f.text}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="lp-sec">
+        <span className="lp-eyebrow">How it works</span>
+        <h2 className="lp-h2">From signup to your first growth chart in one evening</h2>
+        <div className="lp-steps">
+          {steps.map((s) => (
+            <div key={s.title} className="lp-step"><b>{s.title}</b><p>{s.text}</p></div>
+          ))}
+        </div>
+      </section>
+
+      <section className="lp-cta-band">
+        <h2>Start your first flock in minutes</h2>
+        <p>Free during beta — no credit card, no setup fee. Register today and run your very next batch on EPoultry.</p>
+        <div className="lp-cta" style={{ justifyContent: 'center' }}>
+          <Link className="btn lp-btn-white" href="/register">Create your free farm</Link>
+          <Link className="btn lp-btn-ghost" href="/pricing">See plans</Link>
+        </div>
+      </section>
+
+      <footer className="lp-footer">
+        <div className="lp-footer-inner">
+          <div style={{ maxWidth: 340 }}>
+            <div className="lp-fbrand"><IcBird /> EPoultry</div>
+            <p style={{ fontSize: 12, lineHeight: 1.7, marginTop: 8 }}>
+              Built for Indian poultry farmers — broiler contract farming, layer operations and desi flocks.
+              AI scanning, daily playbooks and cost analytics on any phone.
+            </p>
+          </div>
+          <div>
+            <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: 1, textTransform: 'uppercase', color: 'rgba(255,255,255,.5)', marginBottom: 8 }}>Product</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+              <Link href="/">Dashboard tour</Link>
+              <Link href="/pricing">Plans &amp; pricing</Link>
+              <Link href="/register">Create a farm</Link>
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: 1, textTransform: 'uppercase', color: 'rgba(255,255,255,.5)', marginBottom: 8 }}>Account</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+              <Link href="/login">Sign in</Link>
+              <Link href="/reset">Reset password</Link>
+              <Link href="/register">Register free</Link>
+            </div>
+          </div>
+        </div>
+        <div className="lp-legal">© 2026 EPoultry — AI poultry farm management. Free during beta; paid plans launch with the public release.</div>
+      </footer>
     </div>
   );
 }

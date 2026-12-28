@@ -5,7 +5,7 @@ import { flockDayNumber } from '@/lib/format';
 import { redirect } from 'next/navigation';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'FCR & Cost Calculator — TaulCam' };
+export const metadata = { title: 'FCR & Cost Calculator — EPoultry' };
 
 export default async function FcrPage() {
   const user = await getSessionUser();

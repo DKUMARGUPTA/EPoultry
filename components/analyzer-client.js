@@ -18,7 +18,7 @@ export default function AnalyzerClient({ flockOptions, initial }) {
   const [imgReady, setImgReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
-  const [logs, setLogs] = useState(['⚙ TaulCam v7.0 — AI Flock Analyzer ready']);
+  const [logs, setLogs] = useState(['⚙ EPoultry v7.1 — AI Flock Analyzer ready']);
   const [saveMsg, setSaveMsg] = useState('');
   const [qBlocked, setQBlocked] = useState(null);
   const [drag, setDrag] = useState(false);

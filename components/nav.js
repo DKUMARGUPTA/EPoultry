@@ -27,7 +27,7 @@ const BASE_ITEMS = [
 ];
 
 const AUTH_PAGES = ['/login', '/register'];
-const PUBLIC_PAGES = ['/', '/pricing'];
+const PUBLIC_PAGES = ['/', '/pricing', '/reset']; // /reset is public — it is the password-recovery path (never gate it)
 const ROLE_LABEL = { SUPER_ADMIN: 'Super Admin', FARM_ADMIN: 'Farm Admin', FARMER: 'Farmer' };
 const PLAN_LABEL = { FREE: 'Free plan', PRO: 'Pro plan', ENTERPRISE: 'Enterprise' };
 const SHORT_LABEL = { '/scan-fecal': 'Poop', '/scan-audio': 'Audio', '/eggs': 'Eggs', '/dashboard': 'Home' };
@@ -65,11 +65,12 @@ export default function Nav() {
   if (AUTH_PAGES.includes(pathname) || (isPublic && me === null)) {
     return (
       <header className="appbar">
-        <span className="brand" style={{ color: '#fff' }}><IcBird /> TaulCam <span className="tag">v7.0 · SaaS Poultry Platform</span></span>
-        {isPublic && (
+        <span className="brand" style={{ color: '#fff' }}><IcBird /> EPoultry <span className="tag">AI Poultry Farm Platform</span></span>
+        {PUBLIC_PAGES.includes(pathname) && (
           <>
             <div className="spacer" />
-            <Link href="/login" className="hbadge" style={{ textDecoration: 'none', color: '#fff' }}>SIGN IN</Link>
+            <Link href="/login" className="hbadge lpnav" style={{ textDecoration: 'none', color: '#fff' }}>SIGN IN</Link>
+            <Link href="/register" className="hbadge lpnav" style={{ textDecoration: 'none', color: '#1a73e8', background: '#fff' }}>GET STARTED FREE</Link>
           </>
         )}
       </header>
@@ -97,7 +98,7 @@ export default function Nav() {
         <button className="iconbtn hamb" aria-label="Menu" onClick={() => setOpen(true)}><IcMenu /></button>
         <Link href="/" className="brand" style={{ color: '#fff', textDecoration: 'none' }}>
           <IcBird />
-          TaulCam <span className="tag">v7.0 · SaaS Poultry Platform</span>
+          EPoultry <span className="tag">AI Poultry Farm Platform</span>
         </Link>
         <div className="spacer" />
         {me ? (

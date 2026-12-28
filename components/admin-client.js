@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { ResetPasswordButton } from '@/components/team-client';
 import { useRouter } from 'next/navigation';
 import { PLANS } from '@/lib/plans';
 
@@ -31,7 +32,7 @@ export function FarmPlanSelect({ id, plan }) {
   );
 }
 
-export function UserAdminActions({ id, role, active }) {
+export function UserAdminActions({ id, name, role, active }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
 
@@ -68,6 +69,7 @@ export function UserAdminActions({ id, role, active }) {
         <option value="FARMER">Farmer</option>
       </select>
       <button className="btn b-ghost sm" onClick={() => patch({ active: !active })} disabled={busy}>{active ? 'Disable' : 'Enable'}</button>
+      <ResetPasswordButton id={id} name={name} />
       <button className="btn b-red sm" onClick={remove} disabled={busy} title="Remove member" aria-label="Remove team member">✕</button>
     </span>
   );

@@ -11,7 +11,7 @@ export async function GET() {
       status: 'ok',
       database: 'connected',
       latencyMs: Date.now() - started,
-      app: 'EPoultry (TaulCam)',
+      app: 'EPoultry',
       version: '7.1.0',
       time: new Date().toISOString(),
     });

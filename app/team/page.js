@@ -67,7 +67,7 @@ export default async function TeamPage() {
                   <td className="muted">{u.phone || '—'}</td>
                   <td className="muted">{fmtDate(u.createdAt)}</td>
                   <td><span className={`chip ${u.active ? 'green' : 'red'}`}>{u.active ? 'Active' : 'Disabled'}</span></td>
-                  {isAdmin && <td>{u.id === user.id ? <span className="muted">self</span> : <TeamActions id={u.id} active={u.active} />}</td>}
+                  {isAdmin && <td>{u.id === user.id ? <span className="muted">self</span> : <TeamActions id={u.id} active={u.active} name={u.name} />}</td>}
                 </tr>
               ))}
             </tbody>

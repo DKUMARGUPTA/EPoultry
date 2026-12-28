@@ -55,6 +55,7 @@ model User {
   active       Boolean   @default(true)
   createdAt    DateTime  @default(now())
   sessions     Session[]
+  resetTokens  PasswordResetToken[]
   @@index([farmId])
 }
 
@@ -345,4 +346,20 @@ model TaxRate {
 
   @@unique([farmId, code])
   @@index([farmId])
+}
+
+// One-time password reset tokens. Issued by farm/super admins from the Team /
+// Admin consoles (no email infrastructure in the stack yet) or consumed on the
+// public /reset page. Raw token is shown exactly once — only its SHA-256 hash
+// is stored, so a database leak can never mint a valid reset link.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    Int
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
 }

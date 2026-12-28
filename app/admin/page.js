@@ -46,7 +46,7 @@ export default async function AdminPage() {
       <div className="flex-between">
         <div>
           <h1 className="page-title">Admin Console</h1>
-          <div className="page-sub">Platform-wide view — every farm, user and scan across TaulCam</div>
+          <div className="page-sub">Platform-wide view — every farm, user and scan across EPoultry</div>
         </div>
         <span className="chip purple">SUPER ADMIN</span>
       </div>
@@ -129,7 +129,7 @@ export default async function AdminPage() {
                   <td>{u.farm?.name || <span className="chip purple">Platform</span>}</td>
                   <td><span className={`chip ${u.active ? 'green' : 'red'}`}>{u.active ? 'Active' : 'Disabled'}</span></td>
                   <td className="muted">{fmtDate(u.createdAt)}</td>
-                  <td><UserAdminActions id={u.id} role={u.role} active={u.active} /></td>
+                  <td><UserAdminActions name={u.name} id={u.id} role={u.role} active={u.active} /></td>
                 </tr>
               ))}
             </tbody>

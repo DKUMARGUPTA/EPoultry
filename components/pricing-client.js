@@ -29,7 +29,7 @@ export default function PricingClient({ currentPlan, isAdmin }) {
   return (
     <>
       <div className="note" style={{ marginBottom: 16 }}>
-        <b>100% FREE while we build.</b> TaulCam is in active development — every module (Poop Scan, Audio, Eggs, unlimited flocks
+        <b>100% FREE while we build.</b> EPoultry is in active development — every module (Poop Scan, Audio, Eggs, unlimited flocks
         and scans) is free for all farms. Paid tiers will only arrive at public launch, and farms that join during beta will keep
         a generous free tier. No credit card, no limits now.
       </div>

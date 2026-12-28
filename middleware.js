@@ -48,10 +48,12 @@ export function middleware(req) {
   const { pathname } = req.nextUrl;
   const hasSession = Boolean(req.cookies.get('taulcam_session')?.value);
 
-  // Logged-in users don't need the auth screens
-  if (hasSession && AUTH_PAGES.includes(pathname)) {
-    return withSecurityHeaders(NextResponse.redirect(new URL('/', req.url)));
-  }
+  // NOTE: there is deliberately NO "logged-in users bounce away from /login"
+  // redirect here. Middleware can only see cookie PRESENCE, not validity — a
+  // stale/expired cookie (cleared sessions, password rotation, another device)
+  // would trap the user in a permanent /login → / loop and they could never
+  // reach the sign-in form again. The login and register pages already redirect
+  // valid sessions client-side via /api/auth/me, which is an authoritative check.
 
   // Anonymous users bounce from app pages to login (keep ?next for the return trip)
   if (!hasSession && isProtected(pathname)) {
