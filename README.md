@@ -40,7 +40,7 @@ Seeding is environment-driven (audit C5 — no fixed credentials ship in the UI 
 | Sessions | 32-byte opaque tokens, HttpOnly + SameSite=Lax cookies, 30-day expiry, expired-session cleanup on login |
 | Tenancy | Every flock/shed/entry/vaccine/egg/analysis read & write passes a farm-ownership guard (`lib/auth.js`: `requireFlock` / `requireShed` / `requireEgg` / `canAccessFarm`); foreign IDs return an opaque 404 (no existence leak) |
 | Authorization | 3-tier roles: `FARMER` (day-2 operations) → `FARM_ADMIN` (team, plans, settings, deletes) → `SUPER_ADMIN` (platform console, all farms) |
-| Rate limits | login 8/5min per IP+email (+ wider per-IP net), register 4/30min per IP, AI scans 30/min per farm |
+| Rate limits | login 8/5min per IP+email (+ wider per-IP net), register 4/30min per IP, AI scans 30/min per farm, Teach Mode calibrations 12/min per farm |
 | SSRF | AI endpoint values are validated at SAVE time (`lib/settings.js`: http(s) only, cloud-metadata/link-local blocked) and platform AI keys are `SUPER_ADMIN`-only; the connection tester shares the same policy and is admin-only |
 | Settings | `AppSetting` rows are farm-scoped or platform-global (`farmId`); farm admins can only write farm keys (e.g. location), never AI endpoints |
 | Headers | `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` (camera/mic self for the scan modules), `X-Powered-By` disabled |
@@ -53,13 +53,27 @@ Seeding is environment-driven (audit C5 — no fixed credentials ship in the UI 
 - **Vaccination modes**: `TEMPLATE` (standard/minimal program), `CUSTOM` (own schedule), or `NONE` (biosecurity-only — the playbook rotates daily biosecurity tasks and raises ND/IBD watch alerts instead).
 - **Running Batch Playbook** (`lib/advisor.js`): today's targets (expected weight, feed/water/temp), deviation alerts (feed intake, mortality acceleration, water:feed ratio, house temperature), practice-comparison notes, and prioritized actions.
 
+## Teach Mode — real weights without a trained model (Phase 1)
+
+The built-in engine measures **relative** bird sizes from the photo; absolute kg requires a calibration.
+Every flock starts in **demo mode**: bird counts and relative uniformity only — no invented kg numbers (audit C1).
+
+1. Scan the flock photo (birds detected as areas),
+2. weigh the same 3-5 birds on a scale and enter the weights in the **Teach Mode** card,
+3. the app fits `W = k · areaPx^alpha` per flock (log-log least squares, R² quality score) and stores it (`Calibration`, one per flock).
+
+At **R² ≥ 0.7** the flock switches to **calibrated mode** — real per-bird kg, average, range and a fit-quality chip.
+Below 0.7 the calibration is stored but kg stays hidden. Re-calibrating replaces the fit (upsert).
+Demo-mode scans are never recorded to the flock (no fake weight trends).
+
 ## Weather advisories (`lib/weather.js`)
 
 Open-Meteo current + 7-day forecast per flock location → age-aware THI heat-stress bands (Tao & Xin 2003), brooding temperature checks, humid-heat vs dry-heat cooling strategy, monsoon protocol (litter, mycotoxins, water sanitisation), cold-wave protocol, wind/storm handling, layer-specific protections. Advisories respect flock age, bird type and vaccination mode.
 
 ## AI engine contract
 
-- `POST /api/analyze` — weight analysis (built-in heuristic fallback + external YOLO/FastAPI/Roboflow)
+- `POST /api/analyze` — weight analysis (demo / Teach Mode calibrated / external YOLO-FastAPI-Roboflow)
+- `POST /api/calibrate` — Teach Mode per-flock calibration: `{ flockId, samples: [{areaPx, weightKg}] }` → `{ k, alpha, rSquared }`
 - `POST /api/analyze-fecal` — 4-class fecal screening (Healthy/Coccidiosis/Salmonella/Newcastle)
 - `POST /api/analyze-audio` — respiratory-stress audio scan
 - `POST /api/analyze-breed` — breed auto-detect

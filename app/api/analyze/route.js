@@ -56,6 +56,12 @@ export async function POST(req) {
 
   const s = await getSettings(user.farmId ?? null);
 
+  // Teach Mode (Phase 1 / audit C1): a client-supplied flockId that belongs to
+  // the caller's farm carries the flock's own calibration — fetched BEFORE any
+  // engine work so the built-in engine can switch between demo and calibrated
+  // modes (lib/engine.js analyzeWeight).
+  const calibration = flock ? await db.calibration.findUnique({ where: { flockId: flock.id } }) : null;
+
   let payload = null;
   const notes = [];
 
@@ -88,9 +94,9 @@ export async function POST(req) {
     notes.push('External engine selected but no image was sent — used built-in engine.');
   }
 
-  // --- 2. Built-in heuristic fallback ---
+  // --- 2. Built-in engine (demo mode / Teach Mode calibrated weights) ---
   if (!payload) {
-    payload = builtinAnalyze({ blobs, coverage, expectedKg: expected });
+    payload = builtinAnalyze({ blobs, coverage, expectedKg: expected, calibration, flockId: flock?.id ?? null });
     payload.engine = notes.length && s.aiProvider === 'external' ? 'builtin-fallback' : payload.engine;
   }
   if (notes.length) payload.notes = [...notes, ...(payload.notes || [])];
@@ -104,7 +110,10 @@ export async function POST(req) {
   });
 
   // --- 3. Persist when a flock context is provided (tenancy-checked above) ---
-  if (flock && payload.count > 0) {
+  // Teach Mode: demo-mode scans carry NO real weights — persisting them would
+  // write avgWeight-0 rows and poison weight trends, so nothing is recorded
+  // until the flock is calibrated (or an external engine produced weights).
+  if (flock && payload.count > 0 && payload.showKg !== false) {
     try {
       await db.analysisResult.create({
         data: {
@@ -126,11 +135,14 @@ export async function POST(req) {
         },
       });
       payload.saved = true;
-      await logActivity({ farmId: flock.farmId ?? user.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name, action: 'scan.weight', detail: `${flock.code} · ${payload.count} birds · avg ${payload.avgWeight} kg` });
+      await logActivity({ farmId: flock.farmId ?? user.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name, action: 'scan.weight', detail: `${flock.code} · ${payload.count} birds · avg ${payload.avgWeight} kg (R² ${payload.rSquared ?? '—'})` });
     } catch (e) {
       payload.saved = false;
       payload.notes = [...(payload.notes || []), `Could not save result: ${e.message}`];
     }
+  } else if (flock && payload.count > 0) {
+    payload.saved = false;
+    payload.notes = [...(payload.notes || []), 'Demo scan not recorded — calibrate this flock (weigh 3-5 birds) to start recording results.'];
   }
 
   return Response.json(payload);
