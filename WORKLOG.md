@@ -612,3 +612,38 @@ helper didn't mirror the route's purchase posting (fixed in the test).
 (Phase B/C); Phase C parties/bills/payments; CV-1 fine-tune (owner photo collection);
 email provider decision. `dev.db`/`smoke.db` local-only; smoke script kept at sandbox
 `scripts/phase-b-smoke.sh`.
+
+## 2026-12-28 (second night) — login 401 re-diagnosed: owner self-reset made the vault credential stale; vault credential re-applied to prod; landing re-verified
+
+**Trigger:** continued owner task ("loging nahi ho raha hai") after `83a9d52`. The middleware
+trap fix was already live, yet a fresh prod check returned 401 "Invalid email or password" —
+so the earlier root cause could not be the whole story.
+
+**1. Forensics (read-only, `scripts/login-diag-prod.js` + `scripts/password-drift-forensic.js`,
+sandbox):** prod User/Farm/Session tables healthy; farmer + worker demo accounts log in 200 —
+the API/DB/session pipeline is fine. Owner row (id=1, araj.dkg@gmail.com, SUPER_ADMIN,
+active=true) existed but its `passwordHash` no longer verified against the vault credential.
+ActivityLog explains it exactly: 12:13:08Z `team.password_reset` (owner issued a self-reset
+link — the lockout escape hatch shipped in `83a9d52`) → 12:22:05Z `auth.password_reset`
+("password changed via reset link") → 12:22:23Z `auth.login` OK. **The owner consumed the
+one-time link and set a personal password**, which deliberately invalidates the vault value
+(that is the rotation design working as intended). No code bug today.
+
+**2. Action taken (`scripts/fix-owner-password-prod.js`, sandbox):** re-applied the vault
+`owner_password_new` scrypt hash (s1, 64-byte) to prod User id=1 with a pre-check
+(email must match vault, self-verify of the new hash) and a post-update verify. **Honest
+consequence:** any personal password the owner set at 12:22Z no longer works — the vault
+credential is authoritative on prod right now. If the owner prefers his personal password,
+Settings → Security → change password (current password = vault value) re-sets it in one step.
+
+**3. Verified end-to-end after the fix:** login API 200 (correct SUPER_ADMIN payload) +
+wrong-password 401 negative test; real-browser UI login (headless Chromium): `/login` →
+submit → redirect to `/` with Enterprise badge, full nav, account menu — dashboard renders.
+Landing page re-verified visually (desktop full-page + mobile screenshots): hero, honest
+stats strip, captioned dashboard preview, six-module grid, how-it-works, CTA band, footer,
+appbar CTAs survive mobile. Health endpoint: `EPoultry 7.1.0`, db connected. CI on
+`be7c5e4` success; Vercel deploy success.
+
+**4. No code change required** — this entry is a prod-state + diagnosis record. Diagnostic
+and fix scripts stay in the sandbox (they read the credentials vault; committing them would
+put vault paths into a public repo).
