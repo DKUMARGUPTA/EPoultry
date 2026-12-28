@@ -280,3 +280,42 @@ DB queries via node-pg, suite re-runs, `next build`):**
   makes rotation one-place.
 - EPoultry git work ONLY from clean clones — `/home/z/my-project/worktrees/wp-*` are
   contaminated parent-repo worktrees (confirmed via UUID history).
+
+## 2026-12-28 — PR #2 merged + CV-0 dense-flock fix verified (owner screenshot bug)
+
+**Trigger:** owner screenshot of the CV-0 demo on a real broiler-shed photo (dozens of
+birds visible) showing **1 bird detected**. Instruction: send all agents to check and fix.
+
+**1. Repo verification + PR #2 merge (agent A):**
+- Fresh clone at `worktrees/wp-audit/EPoultry`; main 90865f63 and PR head b4f06933 both
+  ran the full local gate: parity OK, math 37/0, engine 5/5, image-quality 16/0,
+  blob-split 13/0, fecal-eval 62/0, LOFO PASS, `next build` green.
+- Teach-mode suite ran for real against a local `next dev` + SQLite server
+  (db push + seed, health 200 first): **49 passed, 0 failed**.
+- PR #2 squash-merged → main **28ca87f2** ("Phase 1: Teach Mode — per-flock weight
+  calibration (audit C1) (#2)"). Post-merge CI run 52234144892 = **success** (13 steps).
+- Prod: `/api/health` 200 with **version 7.1.0** (Teach Mode deploy live), DB connected.
+
+**2. CV-0 dense-flock fix (agent B + lead):**
+- Root cause: single 640×640 letterbox pass; portrait barn photo uses ~246 px effective
+  width; COCO-pretrained YOLOv8n misses small/far broilers (closest bird scored only 29%).
+- Fix (SAHI-lite, "Dense flock mode", default ON): full pass + up to 3×3 tiles cut from
+  the ORIGINAL image (TILE_TRIGGER 800, 25% overlap, ≤10 passes), tile detections mapped
+  back to original coords, ONE merged class-aware NMS (IoU 0.45); confidence default
+  0.25 → **0.10**; result canvas now matches photo aspect (max 720 css px).
+- Config chosen by experiment (experiments.json): gamma/contrast preboost tested and
+  **rejected** (no recall gain); n=4 grid rejected (worse, more passes); trigger 800 /
+  cap 3 / conf 0.10 won.
+- Tests: unit 13/13 (geometry round-trip, decode both layouts, class-aware NMS, tile
+  grid coverage/overlap, cross-tile dedup, page boots in vm sandbox). E2E on 6 real
+  barn photos via onnxruntime-node + the shipped HTML code (results.json): owner photo
+  **0 → 9 birds** (success bar ≥8: MET), others 2→4, 1→3, 0→3, 3→3, 0→0 — no image
+  regressed. Real-browser test (agent-browser + WASM): model ready, owner photo count
+  **7** (vs 1 before the fix), 10 passes, 3.3 s desktop (~6 s expected on phone);
+  proof screenshot saved in the sandbox deliverables.
+- Honest limitation kept in the page: COCO-pretrained model still undercounts dense
+  barn flocks; number is not a headcount; CV-1 fine-tuning on farm images remains the
+  real fix. AGPL-3.0 licensing notice unchanged.
+
+**Open decisions (owner):** Ultralytics AGPL Enterprise License; CV-1 dataset capture
+(farm-condition images) to actually close the accuracy gap.
