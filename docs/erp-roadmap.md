@@ -150,11 +150,18 @@ run**, and WORKLOG records which skill was used.
 
 Remaining open (owner, non-blocking): CoA numbering tweaks (default proposed in `skills/accounts/SKILL.md`), initial `TaxRate` values sign-off, Phase B start date.
 
-## 6. Next-CV note (owner screenshot, 2026-12-28)
+## 6. Next-CV note (owner screenshot, 2026-12-28) — CV-0.1 SHIPPED
 
-The owner's phone run of the fixed CV-0 demo (`scripts/cv-fixtures/owner-shed-20261228.jpg`)
-confirms the dense-flock fix works (7 birds vs 1 before) and exposes the next pipeline
-improvement: COCO class confusion — white broilers detected but labelled `sheep ×13`,
-`dog ×2`, `bear ×2`, `horse ×1`, `teddy bear ×1`. CV-0.1 candidate: a "poultry candidate
-union" that counts livestock-adjacent classes as birds in farm mode (honest interim
-improvement, clearly labelled). The real fix remains CV-1 fine-tuning on farm photos.
+The owner's phone runs of the CV-0 demo on the same real broiler-shed photo
+(before/after pair: `scripts/cv-fixtures/owner-shed-before-20261228.jpg` +
+`owner-shed-20261228.jpg`) confirm the dense-flock fix works (1 → 7 birds) and
+exposed the COCO class confusion — white broilers labelled `sheep ×13`, `dog ×2`,
+`bear ×2`, `horse ×1`, `teddy bear ×1` vs `bird ×7`.
+
+**CV-0.1 shipped this session:** farm mode = poultry candidate union
+(bird + dog/horse/sheep/cow/bear/teddy-bear) with a cross-class NMS so one animal
+is never counted twice; count is honestly labelled "≈ poultry candidates · farm
+mode". Demo now version-controlled at `public/cv0-bird-count-demo.html` (survives
+sandbox recycles; deploy serves it at `/cv0-bird-count-demo.html`). Unit tests
+13 (pipeline) + 9 (farm mode) + real-ONNX e2e: no regression. The real fix
+remains CV-1 fine-tuning on farm photos.

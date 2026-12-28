@@ -386,3 +386,47 @@ owner-shed-20261228.jpg` (+README) — 7 birds, 10 passes, 6302 ms phone WASM pr
 **3. Not done this session (honest):** no API routes/UI for journal entries yet (Phase A
 lib + models + tests only — routes land with the posting integrations in Phase B/C);
 reorder UI needs Phase B stock tables; TaxRate seed values need owner/CA sign-off.
+
+## 2026-12-28 (later) — Phase A verified + prod tables pushed; ledger test bug fixed; CV-0.1 shipped; demo repo-installed
+
+**Trigger:** owner said "Next" — continue from the approved Phase A / birds-only GST /
+reorder-now decisions and use the two phone screenshots as next-pipeline input.
+
+**1. Full verification of `4618bd6` (fresh pull, not memory):**
+- Both schemas carry `JournalEntry`/`JournalLine`/`TaxRate`; `check-schema-parity.sh` OK.
+- CI green on GitHub Actions (4618bd6 success). Live site `/api/health` ok (v7.1.0).
+- **Supabase prod was missing the 3 Phase A tables** — WORKLOG's prior session honestly
+  flagged this as deferred. Now pushed via node-pg (additive `CREATE TABLE IF NOT EXISTS`,
+  Prisma-convention constraint names, 5x retry): JournalEntry (11 cols) / JournalLine (6) /
+  TaxRate (8) live, FKs to Farm + `reversedById` UNIQUE + `TaxRate(farmId,code)` UNIQUE
+  verified in `pg_constraint`; **0 rows — nothing touched but structure.**
+  Script kept: sandbox `scripts/push-phase-a-prod.js`.
+
+**2. Bug found & fixed in `scripts/test-ledger.mjs` (library was correct):**
+- The `throws()` helper was sync-only; `postEntry`/`reverseEntry` reject via Promise, so the
+  three DB rejection-path tests misreported "did not throw" and leaked unhandled rejections
+  (crash P1008 in teardown). Added async-aware `throwsAsync`.
+- Worse: the "unbalanced rejected" test passed the BALANCED fixture — it would silently POST
+  junk instead of testing rejection. Now genuinely unbalanced (50000/49999) + asserts
+  `journalEntry.count` unchanged after rejection ("rejected entry wrote no rows").
+- Prior session's "SQLite integration lane all pass" claim was an overclaim — the lane is
+  DB-conditional and CI runs DB-free, so the helper bug never surfaced there. Honest note
+  recorded here; ledger suite now truly green: 26 checks incl. integration lane.
+
+**3. CV-0.1 shipped (poultry candidate union) — the owner's screenshots drove it:**
+- Evidence pair committed: `owner-shed-before-20261228.jpg` (1 bird, single pass, 0.25) +
+  `owner-shed-20261228.jpg` (7 birds, dense flock, 0.10; debug chips sheep ×13 / dog ×2 /
+  bear ×2 / horse ×1 / teddy bear ×1). A/B story now in `scripts/cv-fixtures/README.md`.
+- Demo (`public/cv0-bird-count-demo.html`, repo-installed now): **farm mode** ON by default —
+  POULTRY_UNION = bird+dog+horse+sheep+cow+bear+teddy-bear, cross-class NMS after the
+  per-class NMS (one animal never counted twice), count labelled "≈ poultry candidates ·
+  farm mode", lookalike boxes drawn with "≈" prefix. Strict bird-only mode unchanged.
+- Tests: sandbox `unit-tests-farm.js` 9/9 (dedupe, no class bias, non-union untouched,
+  owner-scenario 26→19 with no overlapping pair, page-default regressions); existing
+  `unit-tests.js` 13/13; real-ONNX e2e: success bar MET, no image regressed.
+- Demo is now version-controlled at `public/` — after deploy it lives at
+  `/cv0-bird-count-demo.html` on the prod site (sandbox copy in download/ kept in sync).
+
+**4. Not done this session (honest):** Phase B StockLot/StockMove (reorder UI wiring waits
+for those tables — owner decision pending); TaxRate seed rows (needs CA sign-off);
+ledger API routes/UI (land with Phase B/C posting integrations); CV-1 fine-tune.

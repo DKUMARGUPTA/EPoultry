@@ -13,6 +13,15 @@ const throws = (fn, name, code) => {
     else console.log('ok:', name);
   }
 };
+// Async-aware: postEntry/reverseEntry reject via Promise, not sync throw.
+// A sync-only helper would leak unhandled rejections and misreport (fixed 2026-12-28).
+const throwsAsync = async (fn, name, code) => {
+  try { await fn(); console.error('FAIL:', name, '(did not throw)'); fail++; }
+  catch (e) {
+    if (code && !(e instanceof LedgerError && e.code === code)) { console.error('FAIL:', name, `(wrong error: ${e.code || e.constructor.name}: ${e.message})`); fail++; }
+    else console.log('ok:', name);
+  }
+};
 const B = (n) => BigInt(n);
 
 /* ---------- validateLines (pure) ---------- */
@@ -97,20 +106,29 @@ if (url.startsWith('file:')) {
     const log1 = await db.activityLog.findFirst({ where: { farmId: farm.id, action: 'ledger.post' } });
     ok(log1 != null, 'postEntry: audit row written in same tx');
 
-    throws(() => postEntry(db, { farmId: farm.id, memo: 'bad', lines: balanced }), 'postEntry: unbalanced rejected before DB');
+    // Genuinely unbalanced (the earlier balanced fixture here was a test bug — it would
+    // silently POST junk). Also prove rejection happened BEFORE the DB: no row created.
+    const beforeCount = await db.journalEntry.count({ where: { farmId: farm.id } });
+    await throwsAsync(() => postEntry(db, {
+      farmId: farm.id, memo: 'bad', lines: [
+        { accountCode: '1010', debitPaise: B(50000), creditPaise: 0n },
+        { accountCode: '3010', debitPaise: 0n, creditPaise: B(49999) },
+      ],
+    }), 'postEntry: unbalanced rejected before DB', 'LEDGER_INVALID');
+    ok(await db.journalEntry.count({ where: { farmId: farm.id } }) === beforeCount, 'postEntry: rejected entry wrote no rows');
 
     const rev2 = await reverseEntry(db, { entryId: entry.id, actor: 'tester' });
     ok(rev2.lines[0].debitPaise === B(0n) || rev2.lines.find((l) => l.accountCode === '2020').debitPaise === B(250000), 'reverseEntry: counter-entry legs swapped');
     const orig = await db.journalEntry.findUnique({ where: { id: entry.id } });
     ok(orig.status === 'REVERSED' && orig.reversedById === rev2.id, 'reverseEntry: original flipped REVERSED + linked');
-    throws(() => reverseEntry(db, { entryId: entry.id }), 'reverseEntry: double reversal rejected', 'LEDGER_STATE');
+    await throwsAsync(() => reverseEntry(db, { entryId: entry.id }), 'reverseEntry: double reversal rejected', 'LEDGER_STATE');
 
     const tbv = await trialBalance(db, farm.id);
     ok(tbv.balanced, 'trialBalance: farm view balanced (entry + reversal net)');
     const zero = await trialBalance(db, farm.id + 999999);
     ok(zero.accounts.length === 0 && zero.balanced, 'trialBalance: unknown farm = empty balanced view');
 
-    throws(() => reverseEntry(db, { entryId: 424242 }), 'reverseEntry: missing entry rejected', 'LEDGER_NOT_FOUND');
+    await throwsAsync(() => reverseEntry(db, { entryId: 424242 }), 'reverseEntry: missing entry rejected', 'LEDGER_NOT_FOUND');
   } finally {
     await db.farm.delete({ where: { id: farm.id } }); // cascades journal rows
     await db.$disconnect();

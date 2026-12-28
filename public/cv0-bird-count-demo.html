@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>EPoultry · Bird Count — CV-0 prototype</title>
+<style>
+  :root{
+    --bg:#0b100d; --panel:#121a15; --panel2:#0e1511; --line:#22322a;
+    --text:#e8f1ea; --body:#c7d5cb; --muted:#8fa697;
+    --accent:#4ade80; --accent-deep:#22c55e; --warn:#fbbf24; --err:#f87171;
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:radial-gradient(1200px 500px at 50% -10%, #0f1a13 0%, var(--bg) 60%);
+    color:var(--text);
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    line-height:1.55;
+    padding:clamp(10px,3vw,28px);
+    -webkit-text-size-adjust:100%;
+  }
+  .wrap{max-width:980px;margin:0 auto;display:flex;flex-direction:column;gap:clamp(12px,2.5vw,20px)}
+  a{color:var(--accent)}
+  code{background:#0c130f;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:.9em;word-break:break-word}
+
+  /* ---------- header ---------- */
+  header{padding:clamp(4px,1vw,10px) 0 0}
+  .kicker{display:inline-flex;align-items:center;gap:8px;font-size:clamp(.72rem,2.4vw,.82rem);letter-spacing:.14em;text-transform:uppercase;color:var(--accent);font-weight:700}
+  .kicker::before{content:"";width:8px;height:8px;border-radius:99px;background:var(--accent);box-shadow:0 0 12px var(--accent)}
+  header h1{margin:.25rem 0 .3rem;font-size:clamp(1.5rem,5vw,2.2rem);line-height:1.15}
+  header p.sub{margin:0;color:var(--muted);font-size:clamp(.9rem,2.8vw,1.02rem);max-width:46em}
+
+  /* ---------- cards ---------- */
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:clamp(14px,3vw,22px)}
+  .card h2{margin:0 0 .6rem;font-size:clamp(1.05rem,3.2vw,1.25rem)}
+  .card h3{margin:1.4rem 0 .5rem;font-size:clamp(.98rem,3vw,1.08rem)}
+  .card p{color:var(--body);margin:.4rem 0}
+
+  /* ---------- status ---------- */
+  .status-row{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap}
+  .dot{width:10px;height:10px;border-radius:99px;flex:none;margin-top:7px;background:var(--warn);box-shadow:0 0 10px var(--warn)}
+  .dot.ok{background:var(--accent);box-shadow:0 0 10px var(--accent)}
+  .dot.err{background:var(--err);box-shadow:0 0 10px var(--err)}
+  #statusText{flex:1;min-width:200px;color:var(--body);font-size:clamp(.88rem,2.6vw,.98rem)}
+  .progress{height:8px;margin-top:10px;background:#0c130f;border:1px solid var(--line);border-radius:99px;overflow:hidden}
+  .progress>div{height:100%;width:0%;background:linear-gradient(90deg,var(--accent-deep),var(--accent));transition:width .15s ease}
+  #fallbackBlock{margin-top:14px;border:1px solid rgba(248,113,113,.4);background:rgba(248,113,113,.06);border-radius:12px;padding:14px}
+  #fallbackBlock h3{margin:0 0 .4rem;font-size:1rem;color:var(--err)}
+  #fallbackBlock p{font-size:.9rem}
+  .tinylink{background:none;border:none;color:var(--muted);cursor:pointer;font-size:.82rem;padding:0;text-decoration:underline;margin-top:10px}
+
+  /* ---------- input ---------- */
+  .dropzone{
+    border:2px dashed var(--line);border-radius:var(--radius);
+    background:var(--panel2);padding:clamp(18px,5vw,34px);
+    text-align:center;cursor:pointer;min-height:44px;
+    transition:border-color .15s,background .15s;
+  }
+  .dropzone.drag{border-color:var(--accent);background:#12241a}
+  .dropzone .dz-icon{font-size:clamp(1.8rem,6vw,2.4rem);line-height:1}
+  .dropzone .dz-title{font-weight:600;margin:.4rem 0 .15rem;font-size:clamp(1rem,3vw,1.1rem)}
+  .dropzone .dz-hint{color:var(--muted);font-size:clamp(.82rem,2.5vw,.92rem);margin:0}
+  .btn-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+  .btn{
+    appearance:none;border:1px solid var(--line);background:#182420;color:var(--text);
+    padding:10px 18px;border-radius:10px;font-size:clamp(.9rem,2.6vw,1rem);
+    cursor:pointer;min-height:44px;display:inline-flex;align-items:center;gap:8px;
+  }
+  .btn:hover{border-color:#31463a}
+  .btn:active{transform:translateY(1px)}
+  .btn.primary{background:var(--accent-deep);border-color:var(--accent-deep);color:#05230f;font-weight:700}
+  .btn[hidden]{display:none}
+  #msg{margin-top:10px;color:var(--warn);font-size:.9rem;min-height:1.2em}
+
+  .controls{margin-top:16px;display:flex;flex-direction:column;gap:12px}
+  .ctrl{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .ctrl label{font-size:.92rem;color:var(--body);min-width:180px}
+  .ctrl .val{font-variant-numeric:tabular-nums;color:var(--accent);font-weight:700;min-width:44px}
+  input[type=range]{flex:1;min-width:180px;max-width:340px;accent-color:var(--accent-deep);height:44px}
+  .switch{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:.92rem;color:var(--body);min-height:44px}
+  .switch input{width:18px;height:18px;accent-color:var(--accent-deep)}
+  .switch .hint{color:var(--muted);font-size:.84rem}
+
+  /* ---------- results ---------- */
+  .count-hero{display:flex;align-items:center;gap:clamp(14px,4vw,26px);flex-wrap:wrap;margin-bottom:10px}
+  .count-box{display:flex;flex-direction:column;align-items:center;background:#0c130f;border:1px solid var(--line);border-radius:16px;padding:10px clamp(18px,5vw,34px);min-width:150px}
+  #countNum{font-size:clamp(3.2rem,16vw,5.4rem);font-weight:800;color:var(--accent);line-height:1;font-variant-numeric:tabular-nums}
+  .count-label{font-size:clamp(.68rem,2.2vw,.78rem);letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin-top:4px;font-weight:700}
+  .hero-side{flex:1;min-width:220px}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+  .chip{display:inline-flex;align-items:center;gap:6px;background:#182420;border:1px solid var(--line);border-radius:99px;padding:5px 12px;font-size:clamp(.78rem,2.3vw,.86rem);color:var(--body)}
+  .chip b{color:var(--text);font-variant-numeric:tabular-nums}
+  #noBirdHint{color:var(--warn);font-size:.9rem;margin-top:8px}
+
+  .canvas-wrap{position:relative;margin-top:14px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#0c130f;min-height:120px}
+  canvas#view{display:block;width:100%;height:auto;max-width:720px;margin:0 auto;max-height:85vh}
+  #emptyState{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);padding:16px;font-size:.92rem}
+  #emptyState[hidden]{display:none}
+  #statsBlock{margin-top:14px}
+  #statsBlock h3{margin:0 0 .5rem;font-size:.95rem;color:var(--body)}
+  .stat-chips{display:flex;gap:8px;flex-wrap:wrap}
+  .stat-chips .chip b{color:var(--accent)}
+
+  /* ---------- info ---------- */
+  .info ul{margin:.4rem 0 .8rem;padding-left:1.2rem;color:var(--body)}
+  .info li{margin:.3rem 0}
+  .roadmap{list-style:none;padding:0;margin:.5rem 0 0;display:flex;flex-direction:column;gap:10px}
+  .roadmap li{display:flex;gap:12px;align-items:flex-start;color:var(--body)}
+  .step{flex:none;width:52px;text-align:center;background:#0c130f;border:1px solid var(--line);border-radius:10px;padding:6px 4px;font-weight:800;color:var(--accent);font-size:.9rem}
+  .step.now{background:#0f2a1a;border-color:var(--accent-deep)}
+  .roadmap .r-body b{color:var(--text)}
+  .roadmap .r-body span{display:block;font-size:.88rem;color:var(--muted)}
+  .callout{border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.07);border-radius:12px;padding:14px 16px;margin-top:16px}
+  .callout h3{margin:0 0 .4rem;color:var(--warn);font-size:1rem}
+  .callout p{color:var(--body);font-size:.92rem;margin:.35rem 0}
+
+  footer{color:var(--muted);font-size:.82rem;text-align:center;padding:6px 0 14px}
+
+  @media (max-width:640px){
+    .ctrl label{min-width:100%}
+    input[type=range]{max-width:100%}
+    .count-box{width:100%}
+    #countNum{font-size:clamp(3rem,20vw,4.6rem)}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <span class="kicker">EPoultry · Computer Vision</span>
+    <h1>Bird Count — CV-0.1 prototype</h1>
+    <p class="sub">Count poultry birds in a photo. Everything runs inside your browser — the image never leaves your device, and no server or API key is used.</p>
+  </header>
+
+  <!-- MODEL STATUS -->
+  <section class="card" id="statusCard" aria-live="polite">
+    <div class="status-row">
+      <span class="dot" id="statusDot"></span>
+      <span id="statusText">Starting up…</span>
+    </div>
+    <div class="progress" id="progressBar"><div id="progressFill"></div></div>
+    <button class="tinylink" id="useLocalLink" type="button">Advanced: load a custom .onnx model from this device</button>
+    <div id="fallbackBlock" hidden>
+      <h3>Model could not be downloaded</h3>
+      <p>The YOLO model is hosted on a public CDN and the automatic download failed (network blocked, offline, or CDN error). You can still use this demo by picking a YOLOv8 <code>.onnx</code> file stored on this device.</p>
+      <p><input type="file" id="localModelInput" accept=".onnx"></p>
+      <p class="dz-hint">Need a model file? Export one from Ultralytics YOLO with:<br>
+      <code>pip install ultralytics &amp;&amp; yolo export model=yolov8n.pt format=onnx imgsz=640</code></p>
+    </div>
+  </section>
+
+  <!-- INPUT -->
+  <section class="card">
+    <h2>1 · Choose a photo</h2>
+    <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="Upload or drop a photo here">
+      <div class="dz-icon" aria-hidden="true">🐦</div>
+      <div class="dz-title">Drop a photo here, or tap to browse</div>
+      <p class="dz-hint">JPG or PNG · on a phone you can also take a photo with the camera</p>
+    </div>
+    <div class="btn-row">
+      <button class="btn primary" id="pickBtn" type="button">📁 Choose image</button>
+      <button class="btn" id="cameraBtn" type="button">📷 Take photo</button>
+      <input type="file" id="fileInput" accept="image/*" hidden>
+      <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
+    </div>
+    <div id="msg" role="alert"></div>
+    <div class="controls">
+      <div class="ctrl">
+        <label for="confSlider">Confidence threshold</label>
+        <input type="range" id="confSlider" min="0.05" max="0.75" step="0.01" value="0.10">
+        <span class="val" id="confVal">0.10</span>
+      </div>
+      <label class="switch"><input type="checkbox" id="denseToggle" checked> <span><b>Dense flock mode</b> — <span class="hint">tiles the photo (up to 10 passes) to find small &amp; far birds · slower</span></span></label>
+      <label class="switch"><input type="checkbox" id="farmToggle" checked> <span><b>Farm mode</b> — <span class="hint">counts livestock lookalikes (sheep, cow, bear…) as poultry candidates on white-broiler photos · one animal is never counted twice · approximate</span></span></label>
+      <label class="switch"><input type="checkbox" id="debugToggle"> Show all classes (debug)</label>
+    </div>
+  </section>
+
+  <!-- RESULTS -->
+  <section class="card">
+    <h2>2 · Result</h2>
+    <div class="count-hero">
+      <div class="count-box">
+        <div id="countNum">–</div>
+          <div class="count-label" id="countLabel">birds detected</div>
+      </div>
+      <div class="hero-side">
+        <div class="chips">
+          <span class="chip">Model <b id="latModel">– ms</b></span>
+          <span class="chip">Total <b id="latTotal">– ms</b></span>
+          <span class="chip">Passes <b id="latPasses">–</b></span>
+          <span class="chip">All objects <b id="detCount">0</b></span>
+        </div>
+        <div id="noBirdHint" hidden>No birds found in this photo — try lowering the confidence threshold, or use a clearer photo of the flock.</div>
+      </div>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="view" width="640" height="360"></canvas>
+      <div id="emptyState">No photo yet.<br>Load an image above and detections will be drawn here.</div>
+    </div>
+    <div id="statsBlock" hidden>
+      <h3>Detections per class (debug)</h3>
+      <div class="stat-chips" id="statsChips"></div>
+    </div>
+  </section>
+
+  <!-- INFO -->
+  <section class="card info">
+    <h2>About this prototype</h2>
+    <h3>What this is</h3>
+    <p>CV-0 is the first computer-vision prototype of <b>EPoultry</b>, the poultry contract-farming platform. It demonstrates the <b>bird counting</b> feature: take or upload a photo of a flock, and the page reports how many birds it sees. The detector (YOLOv8-nano) runs fully on-device through onnxruntime-web's WebAssembly engine — there is no backend call, so it works offline once loaded and is safe to demo with real farm photos.</p>
+    <h3>Accuracy caveat — read before trusting the number</h3>
+    <p>This demo uses the standard COCO-pretrained YOLOv8n model, where class 14 is <i>“bird”</i>. It has never seen a poultry barn. <b>Dense flock mode</b> (on by default) tiles the photo into overlapping crops and merges all detections, which finds small and far-away birds that a single full-frame pass misses — but the COCO-pretrained model still <b>undercounts dense barn flocks</b>, and the number is <b>not a headcount</b>. In an internal test on a real broiler-shed photo (about 60 birds visible) dense flock mode raised the count from 1 to 9 — better, still far below the true flock size. Motion blur, dust and poor lighting cause further misses. The real fix is fine-tuning the detector on farm-condition images from EPoultry houses (the planned CV-1 step); this page is only a prototype.</p>
+    <ul>
+      <li>Photos from aisle level with good lighting count best.</li>
+      <li>Very dense flocks will be undercounted by this model.</li>
+      <li>Lower the confidence threshold (default 0.10) if birds are being missed.</li>
+    </ul>
+    <h3>Vision roadmap</h3>
+    <ul class="roadmap">
+      <li><span class="step now">CV-0</span><span class="r-body"><b>Bird counting</b> — this page. Photo in, bird count out, fully on-device.</span></li>
+      <li><span class="step now">CV-0.1</span><span class="r-body"><b>Poultry candidate union</b> — farm mode counts livestock lookalikes (sheep, cow, bear…) found on white broilers as approximate poultry candidates, with cross-class dedupe. Motivated by the owner's real shed photo: COCO labelled white broilers <i>sheep ×13, dog ×2, bear ×2, horse ×1, teddy bear ×1</i> while finding only 7 "birds".</span></li>
+      <li><span class="step">CV-1</span><span class="r-body"><b>Activity &amp; dead-bird alerts</b> — motion scoring from cameras, early mortality detection; fine-tuning on farm photos replaces the lookalike heuristic with real poultry labels.</span></li>
+      <li><span class="step">CV-2</span><span class="r-body"><b>Weight estimation</b> — flock weight and uniformity from reference-marker photos.</span></li>
+    </ul>
+    <div class="callout">
+      <h3>⚠ Licensing notice</h3>
+      <p>Ultralytics YOLOv8 models and code are licensed under <b>AGPL-3.0</b>. Using them inside a commercial, closed-source SaaS such as EPoultry requires the <b>Ultralytics Enterprise License</b> — or replacing the backbone with a permissively licensed model. This page is for internal evaluation only and must not ship to production as-is.</p>
+    </div>
+  </section>
+
+  <footer>EPoultry CV-0 · runs 100% in your browser · no photos are uploaded anywhere</footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js" crossorigin="anonymous"></script>
+<script>
+"use strict";
+/* ============================================================
+   EPoultry CV-0 · Bird Count
+   YOLOv8n (COCO) running on-device via onnxruntime-web (WASM).
+   Pipeline: image -> [dense flock mode: 1 full pass + up to 3x3
+   overlapping tiles of the ORIGINAL photo] -> letterbox 640x640
+   (gray 114) -> CHW float32 tensor -> session.run per pass
+   -> decode [1,84,N] / [1,N,85] -> map every pass back to
+   ORIGINAL image coords -> ONE class-aware NMS (IoU 0.45)
+   -> user confidence threshold -> draw + count.
+   Pure pipeline functions are exposed on window.CV0 for tests.
+   ============================================================ */
+
+(function () {
+  /* ---------- constants ---------- */
+  var ORT_VERSION = "1.20.1";
+  var ORT_DIST = "https://cdn.jsdelivr.net/npm/onnxruntime-web@" + ORT_VERSION + "/dist/";
+  var MODEL_URL = "https://cdn.jsdelivr.net/gh/Hyuto/yolov8-onnxruntime-web@master/public/model/yolov8n.onnx";
+  var MODEL_SIZE_BYTES = 12821996; /* used as progress denominator if header is missing */
+  var INPUT_SIZE = 640;
+  var BIRD_CLASS_ID = 14;         /* COCO class "bird" */
+  /* CV-0.1 poultry candidate union (owner-approved interim fix, 2026-12-28):
+     the COCO model labels white broilers as livestock lookalikes — observed on the
+     owner's real shed photo: sheep ×13, dog ×2, bear ×2, horse ×1, teddy bear ×1
+     vs bird ×7 (scripts/cv-fixtures/owner-shed-20261228.jpg + README). In farm
+     mode these lookalike classes count as poultry candidates; a cross-class NMS
+     keeps the strongest box per location so one animal is never counted twice.
+     Clearly labelled approximate — the real fix is CV-1 fine-tuning
+     (docs/erp-roadmap.md §6). */
+  var POULTRY_UNION = [14, 16, 17, 18, 19, 21, 77]; /* bird, dog, horse, sheep, cow, bear, teddy bear */
+  var NMS_IOU = 0.45;
+  var DECODE_FLOOR = 0.05;        /* candidate floor before NMS; user threshold applied AFTER NMS */
+  var TILE_TRIGGER = 800;         /* longer side per tile: grid n = ceil(longer/800) capped at 3 (max 9 tiles + 1 full pass = 10 runs) */
+  var TILE_OVERLAP = 0.25;        /* neighbouring tiles share ~25% of the tile extent */
+  var MAX_CSS_WIDTH = 720;        /* result canvas display width cap, css px */
+
+  var COCO_NAMES = ["person","bicycle","car","motorcycle","airplane","bus","train","truck","boat","traffic light","fire hydrant","stop sign","parking meter","bench","bird","cat","dog","horse","sheep","cow","elephant","bear","zebra","giraffe","backpack","umbrella","handbag","tie","suitcase","frisbee","skis","snowboard","sports ball","kite","baseball bat","baseball glove","skateboard","surfboard","tennis racket","bottle","wine glass","cup","fork","knife","spoon","bowl","banana","apple","sandwich","orange","broccoli","carrot","hot dog","pizza","donut","cake","chair","couch","potted plant","bed","dining table","toilet","tv","laptop","mouse","remote","keyboard","cell phone","microwave","oven","toaster","sink","refrigerator","book","clock","vase","scissors","teddy bear","hair drier","toothbrush"];
+
+  /* ---------- DOM ---------- */
+  function $(id) { return document.getElementById(id); }
+  var el = {
+    dot: $("statusDot"), statusText: $("statusText"), progress: $("progressBar"),
+    fill: $("progressFill"), fallback: $("fallbackBlock"), useLocalLink: $("useLocalLink"),
+    localModelInput: $("localModelInput"), dropzone: $("dropzone"), pickBtn: $("pickBtn"),
+    cameraBtn: $("cameraBtn"), fileInput: $("fileInput"), cameraInput: $("cameraInput"),
+    msg: $("msg"), confSlider: $("confSlider"), confVal: $("confVal"),
+    denseToggle: $("denseToggle"), debugToggle: $("debugToggle"), farmToggle: $("farmToggle"), countNum: $("countNum"),
+    countLabel: $("countLabel"),
+    latModel: $("latModel"), latTotal: $("latTotal"), latPasses: $("latPasses"),
+    detCount: $("detCount"), noBirdHint: $("noBirdHint"),
+    canvas: $("view"), emptyState: $("emptyState"), statsBlock: $("statsBlock"),
+    statsChips: $("statsChips")
+  };
+  var ctx = el.canvas.getContext("2d");
+
+  /* ---------- state ---------- */
+  var session = null;        /* ort.InferenceSession */
+  var epName = null;         /* "wasm" | "webgpu" */
+  var currentImage = null;   /* ImageBitmap or HTMLImageElement */
+  var imgW = 0, imgH = 0;
+  var lastModelBuffer = null; /* array buffer of the active model, for EP fallback */
+  var passResults = null;    /* cached per-pass model outputs for instant re-thresholding */
+  var lastBoxes = null;      /* cached boxes in ORIGINAL image coords */
+  var readyStatusText = "";  /* restored after the per-pass progress text */
+  var pendingWhenReady = false;
+  var detectBusy = false;
+
+  /* ---------- helpers ---------- */
+  function setStatus(kind, text) {
+    el.dot.className = "dot" + (kind === "ok" ? " ok" : kind === "err" ? " err" : "");
+    el.statusText.textContent = text;
+  }
+  function setProgress(frac) {
+    el.progress.hidden = false;
+    el.fill.style.width = Math.round(Math.max(0, Math.min(1, frac)) * 100) + "%";
+  }
+  function toast(text) {
+    el.msg.textContent = text;
+    window.clearTimeout(toast._t);
+    toast._t = window.setTimeout(function () { el.msg.textContent = ""; }, 5000);
+  }
+  function className(id) {
+    return (id >= 0 && id < COCO_NAMES.length) ? COCO_NAMES[id] : "class " + id;
+  }
+
+  /* ============================================================
+     MODEL LOADING
+     ============================================================ */
+  function runtimeAvailable() { return typeof ort !== "undefined"; }
+
+  function concatChunks(chunks, total) {
+    var out = new Uint8Array(total), off = 0;
+    for (var i = 0; i < chunks.length; i++) { out.set(chunks[i], off); off += chunks[i].length; }
+    return out.buffer;
+  }
+
+  function fetchWithProgress(url, onProgress) {
+    return fetch(url, { mode: "cors" }).then(function (resp) {
+      if (!resp.ok) throw new Error("download failed (HTTP " + resp.status + ")");
+      var headerLen = Number(resp.headers.get("content-length")) || MODEL_SIZE_BYTES;
+      if (!resp.body || !resp.body.getReader) return resp.arrayBuffer().then(function (b) { onProgress(1, b.byteLength); return b; });
+      var reader = resp.body.getReader();
+      var chunks = [], received = 0;
+      function pump() {
+        return reader.read().then(function (r) {
+          if (r.done) return concatChunks(chunks, received);
+          chunks.push(r.value); received += r.value.length;
+          onProgress(received / headerLen, received);
+          return pump();
+        });
+      }
+      return pump();
+    });
+  }
+
+  function createSession(modelBuffer) {
+    lastModelBuffer = modelBuffer; /* kept for WebGPU -> WASM mid-session fallback */
+    var opts = { graphOptimizationLevel: "all" };
+    var hasWebGPU = typeof navigator !== "undefined" && navigator.gpu && typeof ort !== "undefined";
+    if (hasWebGPU) {
+      return ort.InferenceSession.create(modelBuffer, Object.assign({}, opts, { executionProviders: ["webgpu"] }))
+        .then(function (s) { session = s; epName = "webgpu"; return s; })
+        .catch(function () {
+          return ort.InferenceSession.create(modelBuffer, Object.assign({}, opts, { executionProviders: ["wasm"] }))
+            .then(function (s) { session = s; epName = "wasm"; return s; });
+        });
+    }
+    return ort.InferenceSession.create(modelBuffer, Object.assign({}, opts, { executionProviders: ["wasm"] }))
+      .then(function (s) { session = s; epName = "wasm"; return s; });
+  }
+
+  function loadCdnModel() {
+    if (!runtimeAvailable()) {
+      showFallback("The detection runtime (onnxruntime-web) could not be loaded from the CDN. Check your internet connection and reload the page.");
+      return;
+    }
+    ort.env.wasm.wasmPaths = ORT_DIST;
+    setStatus("loading", "Loading COCO YOLOv8n model (~12.2 MB)…");
+    setProgress(0);
+    fetchWithProgress(MODEL_URL, function (frac, bytes) {
+      setProgress(frac);
+      setStatus("loading", "Downloading model… " + (bytes / 1048576).toFixed(1) + " MB");
+    }).then(function (buf) {
+      setStatus("loading", "Building inference session… (this can take a few seconds)");
+      return createSession(buf).then(function () { return buf; });
+    }).then(function (buf) {
+      onSessionReady(buf);
+    }).catch(function (err) {
+      showFallback("Model download or initialization failed: " + (err && err.message ? err.message : err));
+    });
+  }
+
+  /* NOTE: onSessionReady declared here to keep loadCdnModel readable */
+  function onSessionReady(buf) {
+    var names = "";
+    try { names = session.inputNames[0]; } catch (e) { /* ignore */ }
+    readyStatusText = "Model ready · YOLOv8n COCO · " + (buf.byteLength / 1048576).toFixed(1) + " MB · " +
+      (epName === "webgpu" ? "WebGPU" : "WASM") + " backend" + (names ? " · input: " + names : "");
+    setStatus("ok", readyStatusText);
+    el.fill.style.width = "100%";
+    window.setTimeout(function () { el.progress.hidden = true; }, 600);
+    if (pendingWhenReady && currentImage) { pendingWhenReady = false; runInference(); }
+  }
+
+  function loadLocalModel(file) {
+    if (!runtimeAvailable()) {
+      showFallback("The detection runtime (onnxruntime-web) could not be loaded from the CDN, so a local model cannot run either. Check your internet connection and reload the page.");
+      return;
+    }
+    ort.env.wasm.wasmPaths = ORT_DIST;
+    setStatus("loading", "Reading local model file…");
+    setProgress(0.4);
+    file.arrayBuffer().then(function (buf) {
+      setStatus("loading", "Building inference session from local file…");
+      return createSession(buf).then(function () { return buf; });
+    }).then(function (buf) {
+      onSessionReady(buf);
+      toast("Custom model loaded: " + file.name);
+    }).catch(function (err) {
+      setStatus("err", "Local model failed: " + (err && err.message ? err.message : err));
+      el.fallback.hidden = false;
+    });
+  }
+
+  function showFallback(message) {
+    setStatus("err", message);
+    el.fallback.hidden = false;
+    el.fill.style.width = "0%";
+  }
+
+  /* ============================================================
+     IMAGE INPUT
+     ============================================================ */
+  function loadImageAsset(file) {
+    if (window.createImageBitmap) {
+      return createImageBitmap(file, { imageOrientation: "from-image" }).catch(function () {
+        return createImageBitmap(file);
+      }).catch(function () { return loadViaImgElement(file); });
+    }
+    return loadViaImgElement(file);
+  }
+  function loadViaImgElement(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("unsupported or corrupt image")); };
+      img.src = url;
+    });
+  }
+
+  /* Result canvas: matches the photo's aspect ratio, fits within
+     MAX_CSS_WIDTH css px, backing store scaled by devicePixelRatio
+     for sharpness — portrait barn photos are no longer squished. */
+  function sizeResultCanvas() {
+    var dpr = window.devicePixelRatio || 1;
+    dpr = Math.max(1, Math.min(3, dpr));
+    var avail = 0;
+    try { avail = el.canvas.parentNode ? el.canvas.parentNode.clientWidth : 0; } catch (e) { avail = 0; }
+    var cssW = Math.min(MAX_CSS_WIDTH, avail > 0 ? avail : MAX_CSS_WIDTH);
+    if (cssW < 1) cssW = 1;
+    var cssH = Math.max(1, Math.round(cssW * imgH / imgW));
+    el.canvas.width = Math.max(1, Math.round(cssW * dpr));
+    el.canvas.height = Math.max(1, Math.round(cssH * dpr));
+  }
+
+  function handleFile(file) {
+    if (!file) return;
+    if (file.type && file.type.indexOf("image/") !== 0 && !/\.(jpe?g|png|webp|gif|bmp)$/i.test(file.name)) {
+      toast("Please choose an image file (JPG, PNG, WebP…).");
+      return;
+    }
+    toast("");
+    loadImageAsset(file).then(function (asset) {
+      currentImage = asset;
+      imgW = asset.naturalWidth || asset.width;
+      imgH = asset.naturalHeight || asset.height;
+      if (!imgW || !imgH) throw new Error("image has no pixels");
+      sizeResultCanvas();
+      drawBase();
+      el.emptyState.hidden = true;
+      passResults = null; lastBoxes = null;
+      resetResultChips();
+      if (session) { return runInference(); }
+      pendingWhenReady = true;
+      toast("Model is still loading — detection will run automatically when it is ready.");
+    }).catch(function (err) {
+      toast("Could not read that image: " + (err && err.message ? err.message : err));
+    });
+  }
+
+  /* ============================================================
+     PREPROCESSING — letterbox (gray 114) to 640x640, CHW float32
+     ============================================================ */
+  var lbCanvas = document.createElement("canvas");
+  lbCanvas.width = INPUT_SIZE; lbCanvas.height = INPUT_SIZE;
+  var lbCtx = lbCanvas.getContext("2d", { willReadFrequently: true });
+
+  /* Pure geometry shared by the tensor builder, the inverse mapping and the tiles. */
+  function letterboxGeometry(srcW, srcH, inputSize) {
+    var scale = Math.min(inputSize / srcW, inputSize / srcH);
+    var nw = Math.round(srcW * scale), nh = Math.round(srcH * scale);
+    return { scale: scale, nw: nw, nh: nh, padX: (inputSize - nw) / 2, padY: (inputSize - nh) / 2 };
+  }
+
+  /* Letterboxes the crop (srcX,srcY,srcW,srcH) of source into 640x640 and
+     builds the CHW float32 tensor. For a full pass the crop is the whole image. */
+  function letterboxToTensor(source, srcX, srcY, srcW, srcH) {
+    var g = letterboxGeometry(srcW, srcH, INPUT_SIZE);
+    lbCtx.fillStyle = "rgb(114,114,114)";
+    lbCtx.fillRect(0, 0, INPUT_SIZE, INPUT_SIZE);
+    lbCtx.drawImage(source, srcX, srcY, srcW, srcH, g.padX, g.padY, g.nw, g.nh);
+    var d = lbCtx.getImageData(0, 0, INPUT_SIZE, INPUT_SIZE).data;
+    var area = INPUT_SIZE * INPUT_SIZE;
+    var f = new Float32Array(3 * area);
+    for (var i = 0, p = 0; i < area; i++, p += 4) {
+      f[i] = d[p] / 255;
+      f[area + i] = d[p + 1] / 255;
+      f[2 * area + i] = d[p + 2] / 255;
+    }
+    return { tensor: new ort.Tensor("float32", f, [1, 3, INPUT_SIZE, INPUT_SIZE]), scale: g.scale, padX: g.padX, padY: g.padY };
+  }
+
+  /* ============================================================
+     POSTPROCESSING — decode, threshold, class-aware NMS
+     ============================================================ */
+  function decodeOutput(raw, confThresh) {
+    var data = raw.data, dims = raw.dims, out = [];
+    if (!dims || dims.length < 2) return out;
+    var channelsFirst, C, N;
+    if (dims.length === 3) {
+      if (dims[1] < dims[2]) { channelsFirst = true; C = dims[1]; N = dims[2]; }
+      else { channelsFirst = false; N = dims[1]; C = dims[2]; }
+    } else {
+      if (dims[0] <= dims[1]) { channelsFirst = true; C = dims[0]; N = dims[1]; }
+      else { channelsFirst = false; N = dims[0]; C = dims[1]; }
+    }
+    if (C < 5) return out;
+    /* v8 export: 4 box + nc scores (C = 4 + nc). v5-style: 4 box + obj + nc (C = 5 + nc).
+       COCO nc = 80, so C=84 -> no objectness, C=85 -> objectness at index 4. */
+    var hasObj = (C === 85) || (C - 5 === 80);
+    var clsStart = hasObj ? 5 : 4;
+    for (var j = 0; j < N; j++) {
+      var cx, cy, bw, bh, obj, off, best = -1, bestScore = 0;
+      if (channelsFirst) {
+        cx = data[j]; cy = data[N + j]; bw = data[2 * N + j]; bh = data[3 * N + j];
+        obj = hasObj ? data[4 * N + j] : 1;
+        for (var c1 = clsStart; c1 < C; c1++) {
+          var s1 = data[c1 * N + j] * obj;
+          if (s1 > bestScore) { bestScore = s1; best = c1 - clsStart; }
+        }
+      } else {
+        off = j * C;
+        cx = data[off]; cy = data[off + 1]; bw = data[off + 2]; bh = data[off + 3];
+        obj = hasObj ? data[off + 4] : 1;
+        for (var c2 = clsStart; c2 < C; c2++) {
+          var s2 = data[off + c2] * obj;
+          if (s2 > bestScore) { bestScore = s2; best = c2 - clsStart; }
+        }
+      }
+      if (best >= 0 && bestScore >= confThresh) {
+        out.push({ cx: cx, cy: cy, w: bw, h: bh, score: Math.min(1, bestScore), classId: best });
+      }
+    }
+    return out;
+  }
+
+  function iou(a, b) {
+    var ax1 = a.cx - a.w / 2, ay1 = a.cy - a.h / 2, ax2 = a.cx + a.w / 2, ay2 = a.cy + a.h / 2;
+    var bx1 = b.cx - b.w / 2, by1 = b.cy - b.h / 2, bx2 = b.cx + b.w / 2, by2 = b.cy + b.h / 2;
+    var ix = Math.min(ax2, bx2) - Math.max(ax1, bx1);
+    var iy = Math.min(ay2, by2) - Math.max(ay1, by1);
+    if (ix <= 0 || iy <= 0) return 0;
+    var inter = ix * iy;
+    return inter / (a.w * a.h + b.w * b.h - inter);
+  }
+
+  function nms(candidates) {
+    candidates.sort(function (a, b) { return b.score - a.score; });
+    var keep = [];
+    for (var i = 0; i < candidates.length; i++) {
+      var b = candidates[i];
+      if (b.sup) continue;
+      b.sup = true; keep.push(b);
+      for (var k = i + 1; k < candidates.length; k++) {
+        var o = candidates[k];
+        if (o.sup || o.classId !== b.classId) continue;
+        if (iou(b, o) > NMS_IOU) o.sup = true;
+      }
+    }
+    return keep;
+  }
+
+  function isPoultry(classId) { return POULTRY_UNION.indexOf(classId) !== -1; }
+
+  /* CV-0.1: cross-class suppression inside the poultry union. Runs AFTER the
+     per-class NMS: a chicken detected both as "bird" (0.71) and "sheep" (0.55)
+     keeps only the bird box, so farm-mode counting never double-counts one
+     animal. Non-union detections (person, feed line, chair…) are untouched. */
+  function poultryUnionNMS(kept) {
+    var sorted = kept.slice().sort(function (a, b) { return b.score - a.score; });
+    var winners = [];
+    for (var i = 0; i < sorted.length; i++) {
+      var b = sorted[i];
+      b.puSup = false;
+      if (!isPoultry(b.classId)) continue;
+      for (var k = 0; k < winners.length; k++) {
+        if (iou(b, winners[k]) > NMS_IOU) { b.puSup = true; break; }
+      }
+      if (!b.puSup) winners.push(b);
+    }
+    var out = [];
+    for (var j = 0; j < kept.length; j++) if (!kept[j].puSup) out.push(kept[j]);
+    return out;
+  }
+
+  /* Inverse letterbox: center-format box in 640x640 pass coords -> x1y1x2y2
+     in the pass's source pixel coords (whole image, or tile-local when
+     W/H are the tile size). W/H default to the current image dims. */
+  function letterboxToImage(raw, box, W, H) {
+    if (typeof W !== "number") W = imgW;
+    if (typeof H !== "number") H = imgH;
+    var x1 = (box.cx - box.w / 2 - raw.padX) / raw.scale;
+    var y1 = (box.cy - box.h / 2 - raw.padY) / raw.scale;
+    var x2 = (box.cx + box.w / 2 - raw.padX) / raw.scale;
+    var y2 = (box.cy + box.h / 2 - raw.padY) / raw.scale;
+    return {
+      x1: Math.max(0, Math.min(W, x1)), y1: Math.max(0, Math.min(H, y1)),
+      x2: Math.max(0, Math.min(W, x2)), y2: Math.max(0, Math.min(H, y2)),
+      score: box.score, classId: box.classId
+    };
+  }
+
+  /* ============================================================
+     SAHI-LITE TILED INFERENCE (dense flock mode)
+     Grid n = clamp(ceil(longerSide / TILE_TRIGGER), 1, 3) per axis,
+     so at most 3x3 tiles + 1 full pass = 10 model runs. Tiles are cut
+     from the ORIGINAL-resolution image and neighbouring tiles share
+     ~TILE_OVERLAP of their extent. Every tile detection is mapped
+     back to ORIGINAL image coords before NMS.
+     ============================================================ */
+  function buildTileGrid(imgW_, imgH_) {
+    var longer = Math.max(imgW_, imgH_);
+    var n = Math.max(1, Math.min(3, Math.ceil(longer / TILE_TRIGGER)));
+    if (n === 1) return []; /* full pass already covers the whole frame */
+    var tiles = [];
+    /* tile size chosen so n tiles per axis sharing TILE_OVERLAP of the tile
+       still cover the full axis: (n-1)*step + size = dim */
+    var denom = n - (n - 1) * TILE_OVERLAP;
+    var sizeW = imgW_ / denom, sizeH = imgH_ / denom;
+    var stepW = sizeW * (1 - TILE_OVERLAP), stepH = sizeH * (1 - TILE_OVERLAP);
+    for (var r = 0; r < n; r++) {
+      for (var c = 0; c < n; c++) {
+        var x = Math.min(Math.round(c * stepW), Math.max(0, imgW_ - Math.round(sizeW)));
+        var y = Math.min(Math.round(r * stepH), Math.max(0, imgH_ - Math.round(sizeH)));
+        var w = Math.min(imgW_ - x, Math.round(sizeW));
+        var h = Math.min(imgH_ - y, Math.round(sizeH));
+        tiles.push({ x: x, y: y, w: w, h: h, row: r, col: c });
+      }
+    }
+    return tiles;
+  }
+
+  /* Tile-local x1y1x2y2 boxes -> ORIGINAL image coords (clamped to the image). */
+  function mapTileBoxesToGlobal(tile, boxes, imgW_, imgH_) {
+    var out = [];
+    for (var i = 0; i < boxes.length; i++) {
+      var b = boxes[i];
+      out.push({
+        x1: Math.max(0, Math.min(imgW_, tile.x + b.x1)),
+        y1: Math.max(0, Math.min(imgH_, tile.y + b.y1)),
+        x2: Math.max(0, Math.min(imgW_, tile.x + b.x2)),
+        y2: Math.max(0, Math.min(imgH_, tile.y + b.y2)),
+        score: b.score, classId: b.classId
+      });
+    }
+    return out;
+  }
+
+  /* ---------- test hook: pure pipeline functions ----------
+     Exposing these does not change browser behavior. ---------- */
+  window.CV0 = {
+    INPUT_SIZE: INPUT_SIZE, NMS_IOU: NMS_IOU, BIRD_CLASS_ID: BIRD_CLASS_ID,
+    DECODE_FLOOR: DECODE_FLOOR, TILE_TRIGGER: TILE_TRIGGER, TILE_OVERLAP: TILE_OVERLAP,
+    COCO_NAMES: COCO_NAMES, POULTRY_UNION: POULTRY_UNION,
+    letterboxGeometry: letterboxGeometry,
+    letterboxToTensor: letterboxToTensor,
+    decodeOutput: decodeOutput,
+    iou: iou,
+    nms: nms,
+    isPoultry: isPoultry,
+    poultryUnionNMS: poultryUnionNMS,
+    letterboxToImage: letterboxToImage,
+    buildTileGrid: buildTileGrid,
+    mapTileBoxesToGlobal: mapTileBoxesToGlobal
+  };
+
+  /* ============================================================
+     RUN + DRAW
+     ============================================================ */
+  function drawBase() {
+    ctx.fillStyle = "#0c130f";
+    ctx.fillRect(0, 0, el.canvas.width, el.canvas.height);
+    if (currentImage) ctx.drawImage(currentImage, 0, 0, el.canvas.width, el.canvas.height);
+  }
+
+  function resetResultChips() {
+    el.countNum.textContent = "–";
+    el.latModel.textContent = "– ms";
+    el.latTotal.textContent = "– ms";
+    el.latPasses.textContent = "–";
+    el.detCount.textContent = "0";
+    el.noBirdHint.hidden = true;
+    el.statsBlock.hidden = true;
+  }
+
+  /* Full pass + (dense flock mode) tile passes over the ORIGINAL image. */
+  function collectPasses() {
+    var passes = [{ kind: "full", x: 0, y: 0, w: imgW, h: imgH, tile: null }];
+    if (el.denseToggle && el.denseToggle.checked) {
+      var tiles = buildTileGrid(imgW, imgH);
+      for (var i = 0; i < tiles.length; i++) {
+        passes.push({ kind: "tile", x: tiles[i].x, y: tiles[i].y, w: tiles[i].w, h: tiles[i].h, tile: tiles[i] });
+      }
+    }
+    return passes;
+  }
+
+  function runInference() {
+    if (!session || !currentImage || detectBusy) return;
+    detectBusy = true;
+    var passes = collectPasses();
+    var total = passes.length;
+    passResults = [];
+    lastBoxes = null;
+    el.countNum.textContent = "…";
+    var t0 = performance.now();
+    var modelMs = 0;
+    var i = 0;
+
+    function finishPasses() {
+      var wallMs = performance.now() - t0;
+      detectBusy = false;
+      setStatus("ok", readyStatusText || "Model ready");
+      window.setTimeout(function () { el.progress.hidden = true; }, 600);
+      presentResults();
+      el.latModel.textContent = Math.round(modelMs) + " ms"; /* summed across all passes */
+      el.latTotal.textContent = Math.round(wallMs) + " ms";
+      el.latPasses.textContent = String(total);
+    }
+
+    function runNextPass() {
+      if (i >= total) { finishPasses(); return; }
+      var p = passes[i];
+      if (total > 1) {
+        setStatus("loading", "Detecting… pass " + (i + 1) + "/" + total + " — dense flock mode");
+        setProgress((i + 1) / total);
+      }
+      var t1 = performance.now();
+      var pre = letterboxToTensor(currentImage, p.x, p.y, p.w, p.h);
+      var feeds = {};
+      feeds[session.inputNames[0]] = pre.tensor;
+      Promise.resolve(session.run(feeds)).then(function (results) {
+        modelMs += performance.now() - t1;
+        var output = results[session.outputNames[0]];
+        passResults.push({ data: output.data, dims: output.dims, scale: pre.scale, padX: pre.padX, padY: pre.padY, tile: p.tile });
+        i++;
+        runNextPass();
+      }).catch(function (err) {
+        detectBusy = false;
+        el.countNum.textContent = "–";
+        /* WebGPU can fail mid-session: silently rebuild on WASM and retry once */
+        if (epName === "webgpu" && runtimeAvailable()) {
+          setStatus("loading", "WebGPU run failed — switching to WASM and retrying…");
+          session.release();
+          session = null; epName = null;
+          createSession(lastModelBuffer).then(function () {
+            if (session && currentImage) runInference();
+          }).catch(function () {
+            setStatus("err", "Detection failed: " + (err && err.message ? err.message : err));
+          });
+          return;
+        }
+        setStatus("err", "Detection failed: " + (err && err.message ? err.message : err));
+      });
+    }
+    runNextPass();
+  }
+
+  /* Decode every cached pass, map all detections to ORIGINAL image coords,
+     apply ONE class-aware NMS across everything, then the user's threshold. */
+  function presentResults() {
+    if (!passResults || !passResults.length) return;
+    var conf = parseFloat(el.confSlider.value);
+    if (isNaN(conf)) conf = 0.10;
+    var merged = [];
+    for (var i = 0; i < passResults.length; i++) {
+      var raw = passResults[i];
+      var cands = decodeOutput(raw, DECODE_FLOOR);
+      if (raw.tile) {
+        var local = [];
+        for (var k = 0; k < cands.length; k++) local.push(letterboxToImage(raw, cands[k], raw.tile.w, raw.tile.h));
+        merged.push.apply(merged, mapTileBoxesToGlobal(raw.tile, local, imgW, imgH));
+      } else {
+        for (var k2 = 0; k2 < cands.length; k2++) merged.push(letterboxToImage(raw, cands[k2], imgW, imgH));
+      }
+    }
+    var centers = [];
+    for (var m = 0; m < merged.length; m++) {
+      var b = merged[m];
+      centers.push({
+        cx: (b.x1 + b.x2) / 2, cy: (b.y1 + b.y2) / 2,
+        w: Math.max(0, b.x2 - b.x1), h: Math.max(0, b.y2 - b.y1),
+        score: b.score, classId: b.classId
+      });
+    }
+    var kept = nms(centers);
+    var farmMode = !!(el.farmToggle && el.farmToggle.checked);
+    if (farmMode) kept = poultryUnionNMS(kept); /* CV-0.1: drop lookalike duplicates at the same spot */
+    lastBoxes = [];
+    for (var j = 0; j < kept.length; j++) {
+      var c = kept[j];
+      if (c.score < conf) continue; /* user threshold applied AFTER the merged NMS */
+      lastBoxes.push({
+        x1: c.cx - c.w / 2, y1: c.cy - c.h / 2, x2: c.cx + c.w / 2, y2: c.cy + c.h / 2,
+        score: c.score, classId: c.classId
+      });
+    }
+    drawDetections();
+    updateCounters();
+  }
+
+  function drawDetections() {
+    drawBase();
+    if (!lastBoxes) return;
+    var sx = el.canvas.width / imgW;
+    var sy = el.canvas.height / imgH;
+    var lw = Math.max(2, Math.round(el.canvas.width / 320));
+    var fs = Math.max(11, Math.round(el.canvas.width / 55));
+    var debug = el.debugToggle.checked;
+    var farmMode = !!(el.farmToggle && el.farmToggle.checked);
+    ctx.lineWidth = lw;
+    ctx.textBaseline = "top";
+    for (var i = 0; i < lastBoxes.length; i++) {
+      var b = lastBoxes[i];
+      var isBird = farmMode ? isPoultry(b.classId) : b.classId === BIRD_CLASS_ID;
+      if (!debug && !isBird) continue;
+      var color = isBird ? "#4ade80" : "hsl(" + ((b.classId * 47) % 360) + " 75% 62%)";
+      var x = b.x1 * sx, y = b.y1 * sy, w = (b.x2 - b.x1) * sx, h = (b.y2 - b.y1) * sy;
+      ctx.strokeStyle = color;
+      ctx.strokeRect(x, y, w, h);
+      var lookalike = farmMode && isBird && b.classId !== BIRD_CLASS_ID;
+      var label = (lookalike ? "≈" : "") + className(b.classId) + " " + Math.round(b.score * 100) + "%";
+      ctx.font = "600 " + fs + "px ui-sans-serif,system-ui,sans-serif";
+      var tw = ctx.measureText(label).width;
+      var ly = y - fs - 6 < 0 ? y + 2 : y - fs - 6;
+      ctx.fillStyle = color;
+      ctx.globalAlpha = 0.92;
+      ctx.fillRect(x, ly, tw + 8, fs + 4);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#0b100d";
+      ctx.fillText(label, x + 4, ly + 2);
+    }
+  }
+
+  function updateCounters() {
+    var birds = 0, perClass = {};
+    var farmMode = !!(el.farmToggle && el.farmToggle.checked);
+    var isTarget = farmMode ? isPoultry : function (id) { return id === BIRD_CLASS_ID; };
+    for (var i = 0; i < lastBoxes.length; i++) {
+      var b = lastBoxes[i];
+      perClass[b.classId] = (perClass[b.classId] || 0) + 1;
+      if (isTarget(b.classId)) birds++;
+    }
+    el.countNum.textContent = String(birds);
+    if (el.countLabel) el.countLabel.textContent = farmMode ? "≈ poultry candidates · farm mode" : "birds detected";
+    el.detCount.textContent = String(lastBoxes.length);
+    el.noBirdHint.hidden = !(birds === 0 && lastBoxes !== null && passResults && passResults.length);
+    if (el.debugToggle.checked) {
+      var ids = Object.keys(perClass).sort(function (a, b) { return perClass[b] - perClass[a]; });
+      var html = "";
+      for (var j = 0; j < ids.length; j++) {
+        html += '<span class="chip">' + className(Number(ids[j])) + " <b>× " + perClass[ids[j]] + "</b></span>";
+      }
+      el.statsChips.innerHTML = html || '<span class="chip">nothing above threshold</span>';
+      el.statsBlock.hidden = false;
+    } else {
+      el.statsBlock.hidden = true;
+    }
+  }
+
+  /* ============================================================
+     WIRE UP
+     ============================================================ */
+  el.dropzone.addEventListener("click", function () { el.fileInput.click(); });
+  el.dropzone.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); el.fileInput.click(); }
+  });
+  el.pickBtn.addEventListener("click", function () { el.fileInput.click(); });
+  el.cameraBtn.addEventListener("click", function () { el.cameraInput.click(); });
+  el.fileInput.addEventListener("change", function () {
+    if (this.files && this.files[0]) handleFile(this.files[0]);
+    this.value = "";
+  });
+  el.cameraInput.addEventListener("change", function () {
+    if (this.files && this.files[0]) handleFile(this.files[0]);
+    this.value = "";
+  });
+  ["dragenter", "dragover"].forEach(function (ev) {
+    el.dropzone.addEventListener(ev, function (e) { e.preventDefault(); el.dropzone.classList.add("drag"); });
+  });
+  ["dragleave", "drop"].forEach(function (ev) {
+    el.dropzone.addEventListener(ev, function (e) { e.preventDefault(); el.dropzone.classList.remove("drag"); });
+  });
+  el.dropzone.addEventListener("drop", function (e) {
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) handleFile(f);
+  });
+  window.addEventListener("dragover", function (e) { e.preventDefault(); });
+  window.addEventListener("drop", function (e) { e.preventDefault(); });
+  document.addEventListener("paste", function (e) {
+    var f = e.clipboardData && e.clipboardData.files && e.clipboardData.files[0];
+    if (f) handleFile(f);
+  });
+
+  el.confSlider.addEventListener("input", function () {
+    el.confVal.textContent = Number(this.value).toFixed(2);
+    if (passResults && passResults.length) presentResults(); /* instant: re-decode + re-NMS cached pass outputs */
+  });
+  if (el.denseToggle) el.denseToggle.addEventListener("change", function () {
+    if (currentImage && session) runInference(); /* pass set changes -> full re-run */
+  });
+  el.debugToggle.addEventListener("change", function () {
+    if (lastBoxes) drawDetections();
+    updateCounters();
+  });
+  el.farmToggle.addEventListener("change", function () {
+    if (passResults && passResults.length) presentResults(); /* cached passes -> re-NMS + recount */
+  });
+  el.useLocalLink.addEventListener("click", function () { el.fallback.hidden = !el.fallback.hidden; });
+  el.localModelInput.addEventListener("change", function () {
+    var f = this.files && this.files[0];
+    this.value = "";
+    if (!f) return;
+    if (!/\.onnx$/i.test(f.name)) { toast("That file does not look like an .onnx model."); return; }
+    loadLocalModel(f);
+  });
+
+  /* ---------- boot ---------- */
+  resetResultChips();
+  loadCdnModel();
+})();
+</script>
+</body>
+</html>
