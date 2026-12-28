@@ -30,3 +30,4 @@ engine-service/*.pt
 engine-service/__pycache__
 prisma/tmp-*.db
 prisma/tmp-*.db-journal
+prisma/smoke.db

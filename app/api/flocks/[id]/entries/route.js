@@ -1,6 +1,7 @@
 import { db } from '@/lib/db';
 import { requireUser, requireFlock } from '@/lib/auth';
 import { logActivity } from '@/lib/log';
+import { generateMovesForDailyEntry } from '@/lib/inventory/generate';
 
 export const dynamic = 'force-dynamic';
 
@@ -73,5 +74,27 @@ export async function POST(req, { params }) {
       throw e;
     });
   await logActivity({ farmId: flock.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name, action: 'entry.add', detail: `${flock.code} day ${entry.dayNumber} · mortality ${entry.mortality} · feed ${entry.feedKg} kg` });
-  return Response.json(entry, { status: 201 });
+
+  // Phase B: feed consumption becomes real FEED OUT moves (FIFO) + a balanced
+  // journal posting — but a stock-ledger problem must never block the farm's
+  // daily entry (the generator audits its own gaps; unexpected errors surface
+  // as `stock` info in the response, entry still 201).
+  let stock = null;
+  try {
+    stock = await generateMovesForDailyEntry(db, { farmId: flock.farmId, entry, flock, userId: user.id, actor: user.name });
+  } catch (e) {
+    await logActivity({ farmId: flock.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name, action: 'erp.stock.gap', detail: `feed consumption generator failed for entry #${entry.id}: ${e.message}` });
+    stock = { error: 'inventory update failed — entry saved; check Activity log' };
+  }
+  const stockInfo = stock
+    ? {
+        generated: stock.generated ?? undefined,
+        reason: stock.reason,
+        movesCount: stock.movesCount,
+        shortfall: stock.shortfall != null ? Number(stock.shortfall) : undefined, // base units (grams)
+        error: stock.error,
+      }
+    : null;
+
+  return Response.json({ ...entry, stock: stockInfo }, { status: 201 });
 }

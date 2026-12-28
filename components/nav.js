@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   IcHome, IcEgg, IcCamera, IcShield, IcCalc, IcDoc, IcShed, IcGear, IcMenu, IcClose, IcBird,
-  IcMicro, IcUsers, IcCrown, IcTag, IcLogout, IcHealth, IcCloud,
+  IcMicro, IcUsers, IcCrown, IcTag, IcLogout, IcHealth, IcCloud, IcBox,
 } from './icons';
 
 const BASE_ITEMS = [
@@ -18,6 +18,7 @@ const BASE_ITEMS = [
   { href: '/weather', label: 'Weather', Icon: IcCloud },
   { href: '/scan-audio', label: 'Audio Scan', Icon: IcMicro },
   { href: '/eggs', label: 'Eggs', Icon: IcEgg },
+  { href: '/inventory', label: 'Inventory', Icon: IcBox },
   { href: '/reports', label: 'Reports', Icon: IcDoc },
   { href: '/sheds', label: 'Sheds', Icon: IcShed },
   { href: '/team', label: 'Team', Icon: IcUsers, admin: true },
@@ -30,7 +31,7 @@ const AUTH_PAGES = ['/login', '/register'];
 const PUBLIC_PAGES = ['/', '/pricing', '/reset']; // /reset is public — it is the password-recovery path (never gate it)
 const ROLE_LABEL = { SUPER_ADMIN: 'Super Admin', FARM_ADMIN: 'Farm Admin', FARMER: 'Farmer' };
 const PLAN_LABEL = { FREE: 'Free plan', PRO: 'Pro plan', ENTERPRISE: 'Enterprise' };
-const SHORT_LABEL = { '/scan-fecal': 'Poop', '/scan-audio': 'Audio', '/eggs': 'Eggs', '/dashboard': 'Home' };
+const SHORT_LABEL = { '/scan-fecal': 'Poop', '/scan-audio': 'Audio', '/eggs': 'Eggs', '/inventory': 'Stock', '/dashboard': 'Home' };
 
 function isActive(pathname, href) {
   return href === '/' ? pathname === '/' : pathname.startsWith(href);

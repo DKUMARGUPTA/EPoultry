@@ -126,3 +126,9 @@ export function IcThermo() {
     <svg {...base}><path {...P} d="M10 4a2 2 0 0 1 4 0v9.2a4.2 4.2 0 1 1-4 0V4Z" /><path {...P} d="M12 9.5v5.5" /></svg>
   );
 }
+
+export function IcBox() {
+  return (
+    <svg {...base}><path {...P} d="M3.5 7.5 12 3.5l8.5 4v9L12 20.5l-8.5-4v-9Z" /><path {...P} d="M3.5 7.5 12 11.5l8.5-4" /><path {...P} d="M12 11.5v9" /></svg>
+  );
+}

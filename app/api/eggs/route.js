@@ -2,6 +2,7 @@ import { db } from '@/lib/db';
 import { requireUser } from '@/lib/auth';
 import { featureEnabled } from '@/lib/plans';
 import { logActivity } from '@/lib/log';
+import { generateMovesForEggRecord } from '@/lib/inventory/generate';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,5 +49,17 @@ export async function POST(req) {
     throw e;
   }
   await logActivity({ farmId: user.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name, action: 'egg.add', detail: `${record.collected} eggs collected` });
-  return Response.json(record, { status: 201 });
+
+  // Phase B: the collection becomes an EGG IN lot (nil cost) + a WASTE move for
+  // broken eggs — idempotent per record, subledger-only (no GL posting for nil
+  // cost). A ledger problem must never block collection: surface, don't fail.
+  let stock = null;
+  try {
+    const gen = await generateMovesForEggRecord(db, { farmId: user.farmId, record, userId: user.id, actor: user.name });
+    stock = { generated: gen.generated, reason: gen.reason, lotId: gen.lotId };
+  } catch (e) {
+    await logActivity({ farmId: user.farmId, farmName: user.farm?.name, userId: user.id, actor: user.name, action: 'erp.stock.gap', detail: `egg stock generator failed for record #${record.id}: ${e.message}` });
+    stock = { error: 'inventory update failed — record saved; check Activity log' };
+  }
+  return Response.json({ ...record, stock }, { status: 201 });
 }
