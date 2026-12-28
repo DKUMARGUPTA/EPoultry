@@ -187,6 +187,7 @@
       <div class="count-box">
         <div id="countNum">–</div>
           <div class="count-label" id="countLabel">birds detected</div>
+          <div id="ambHint" hidden style="margin-top:6px;font-size:12px;line-height:1.35;opacity:.78;max-width:230px"></div>
       </div>
       <div class="hero-side">
         <div class="chips">
@@ -276,6 +277,18 @@
 
   var COCO_NAMES = ["person","bicycle","car","motorcycle","airplane","bus","train","truck","boat","traffic light","fire hydrant","stop sign","parking meter","bench","bird","cat","dog","horse","sheep","cow","elephant","bear","zebra","giraffe","backpack","umbrella","handbag","tie","suitcase","frisbee","skis","snowboard","sports ball","kite","baseball bat","baseball glove","skateboard","surfboard","tennis racket","bottle","wine glass","cup","fork","knife","spoon","bowl","banana","apple","sandwich","orange","broccoli","carrot","hot dog","pizza","donut","cake","chair","couch","potted plant","bed","dining table","toilet","tv","laptop","mouse","remote","keyboard","cell phone","microwave","oven","toaster","sink","refrigerator","book","clock","vase","scissors","teddy bear","hair drier","toothbrush"];
 
+  /* CV-0.1.1 (owner field test 2026-12-28 15:51): sheds also produce household-object
+     labels — bottle/bowl (red drinker line, feeder pans), apple/cup/vase/donut (round
+     white birds pecking). They are a MIX of real equipment and mislabelled birds, so
+     farm mode must NOT count them (every waterer would become a "bird"). They surface
+     as an honest "+N ambiguous not counted" hint instead. Evidence:
+     scripts/cv-fixtures/owner-shed-cv01-20261228.jpg — bottle ×4, bowl ×4, apple ×3,
+     vase ×3, cup ×2, donut ×2 alongside bird ×8 / dog ×3 / sheep ×2 / bear ×1.
+     Declared AFTER COCO_NAMES — ids are resolved from the names, never hand-counted. */
+  var AMBIGUOUS_BIRDISH = ["bottle", "bowl", "cup", "apple", "vase", "donut"]
+      .map(function (n) { return COCO_NAMES.indexOf(n); })
+      .filter(function (id) { return id !== -1; });
+
   /* ---------- DOM ---------- */
   function $(id) { return document.getElementById(id); }
   var el = {
@@ -285,7 +298,7 @@
     cameraBtn: $("cameraBtn"), fileInput: $("fileInput"), cameraInput: $("cameraInput"),
     msg: $("msg"), confSlider: $("confSlider"), confVal: $("confVal"),
     denseToggle: $("denseToggle"), debugToggle: $("debugToggle"), farmToggle: $("farmToggle"), countNum: $("countNum"),
-    countLabel: $("countLabel"),
+    countLabel: $("countLabel"), ambHint: $("ambHint"),
     latModel: $("latModel"), latTotal: $("latTotal"), latPasses: $("latPasses"),
     detCount: $("detCount"), noBirdHint: $("noBirdHint"),
     canvas: $("view"), emptyState: $("emptyState"), statsBlock: $("statsBlock"),
@@ -593,6 +606,8 @@
 
   function isPoultry(classId) { return POULTRY_UNION.indexOf(classId) !== -1; }
 
+  function isAmbiguous(classId) { return AMBIGUOUS_BIRDISH.indexOf(classId) !== -1; }
+
   /* CV-0.1: cross-class suppression inside the poultry union. Runs AFTER the
      per-class NMS: a chicken detected both as "bird" (0.71) and "sheep" (0.55)
      keeps only the bird box, so farm-mode counting never double-counts one
@@ -682,13 +697,14 @@
   window.CV0 = {
     INPUT_SIZE: INPUT_SIZE, NMS_IOU: NMS_IOU, BIRD_CLASS_ID: BIRD_CLASS_ID,
     DECODE_FLOOR: DECODE_FLOOR, TILE_TRIGGER: TILE_TRIGGER, TILE_OVERLAP: TILE_OVERLAP,
-    COCO_NAMES: COCO_NAMES, POULTRY_UNION: POULTRY_UNION,
+    COCO_NAMES: COCO_NAMES, POULTRY_UNION: POULTRY_UNION, AMBIGUOUS_BIRDISH: AMBIGUOUS_BIRDISH,
     letterboxGeometry: letterboxGeometry,
     letterboxToTensor: letterboxToTensor,
     decodeOutput: decodeOutput,
     iou: iou,
     nms: nms,
     isPoultry: isPoultry,
+    isAmbiguous: isAmbiguous,
     poultryUnionNMS: poultryUnionNMS,
     letterboxToImage: letterboxToImage,
     buildTileGrid: buildTileGrid,
@@ -874,6 +890,22 @@
     }
     el.countNum.textContent = String(birds);
     if (el.countLabel) el.countLabel.textContent = farmMode ? "≈ poultry candidates · farm mode" : "birds detected";
+    if (el.ambHint) {
+      if (farmMode) {
+        var ambNames = {};
+        for (var ai = 0; ai < lastBoxes.length; ai++) {
+          var ab = lastBoxes[ai];
+          if (isAmbiguous(ab.classId)) ambNames[className(ab.classId)] = (ambNames[className(ab.classId)] || 0) + 1;
+        }
+        var ambTotal = 0, names = Object.keys(ambNames).sort(function (a, b) { return ambNames[b] - ambNames[a]; });
+        for (var aj = 0; aj < names.length; aj++) ambTotal += ambNames[names[aj]];
+        if (ambTotal > 0) {
+          el.ambHint.textContent = "+" + ambTotal + " ambiguous not counted (" + names.join(", ") +
+            " — shed equipment or mislabelled birds; the CV-1 fine-tune resolves this)";
+          el.ambHint.hidden = false;
+        } else { el.ambHint.hidden = true; }
+      } else { el.ambHint.hidden = true; }
+    }
     el.detCount.textContent = String(lastBoxes.length);
     el.noBirdHint.hidden = !(birds === 0 && lastBoxes !== null && passResults && passResults.length);
     if (el.debugToggle.checked) {

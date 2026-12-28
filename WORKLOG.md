@@ -430,3 +430,29 @@ reorder-now decisions and use the two phone screenshots as next-pipeline input.
 **4. Not done this session (honest):** Phase B StockLot/StockMove (reorder UI wiring waits
 for those tables — owner decision pending); TaxRate seed rows (needs CA sign-off);
 ledger API routes/UI (land with Phase B/C posting integrations); CV-1 fine-tune.
+
+## 2026-12-28 (evening) — CV-0.1 field-verified by owner (14 candidates, zero double count); CV-0.1.1 ambiguous hint shipped
+
+**Trigger:** owner ran the CV-0.1 demo on a new shed photo and sent the screenshot
+(15:51, `scripts/cv-fixtures/owner-shed-cv01-20261228.jpg`).
+
+**1. Field result analysed:** 14 ≈ poultry candidates = bird ×8 + dog ×3 + sheep ×2 +
+bear ×1 — exactly the union set, 10 passes, 6075 ms, 40 objects. Cross-class NMS held
+in the field (no double counting). Farm mode recovered +6 birds over strict bird-only.
+
+**2. New confusion layer found:** household-object labels — bottle ×4, bowl ×4,
+apple ×3, vase ×3, cup ×2, donut ×2 (red drinker line, feeder pans, round white birds
+pecking) + absurd hallucinations (dining table ×2, person/truck/boat/fire hydrant/
+pizza/chair ×1). Decision recorded in roadmap §6: union must NOT absorb object classes
+(every waterer would become a "bird" — overcount).
+
+**3. CV-0.1.1 shipped:** honest "+N ambiguous not counted (bottle, bowl, apple, vase,
+cup, donut — shed equipment or mislabelled birds; the CV-1 fine-tune resolves this)"
+hint under the count, farm-mode only. Ambiguous ids resolved from COCO_NAMES by name
+(never hand-counted indices — the surfboard trap). Tests: unit-tests-farm.js 12/12
+(TF9 disjoint-set, TF10 hint shipping, TF11 owner's exact 14/18/8 distribution),
+unit-tests.js 13/13, real-ONNX e2e no regression. Demo synced public/ + download/.
+
+**4. CV-1 ask (owner):** collect ORIGINAL shed photos (not screenshots), 50–100 varied
+shots — distances, lighting, flock densities — as the fine-tuning training set. AGPL
+license decision (Ultralytics vs Apache-2.0 alternatives like YOLOX/RF-DETR) still open.

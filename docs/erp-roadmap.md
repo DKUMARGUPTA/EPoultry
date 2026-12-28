@@ -163,5 +163,16 @@ exposed the COCO class confusion — white broilers labelled `sheep ×13`, `dog 
 is never counted twice; count is honestly labelled "≈ poultry candidates · farm
 mode". Demo now version-controlled at `public/cv0-bird-count-demo.html` (survives
 sandbox recycles; deploy serves it at `/cv0-bird-count-demo.html`). Unit tests
-13 (pipeline) + 9 (farm mode) + real-ONNX e2e: no regression. The real fix
+13 (pipeline) + 12 (farm mode) + real-ONNX e2e: no regression. The real fix
 remains CV-1 fine-tuning on farm photos.
+
+**CV-0.1 first field result (owner, 2026-12-28 15:51 — `owner-shed-cv01-20261228.jpg`):**
+14 ≈ poultry candidates (bird ×8 + dog ×3 + sheep ×2 + bear ×1 — exactly the union
+set, zero double counting) on a new shed photo. Exposed the next confusion layer:
+household-object labels (`bottle ×4, bowl ×4, apple ×3, vase ×3, cup ×2, donut ×2`)
+— a mix of real drinkers/feeders and mislabelled birds. Decision recorded: the
+union does NOT absorb object classes (every waterer would become a "bird");
+CV-0.1.1 ships an honest "+N ambiguous not counted" hint under the count instead.
+True counts stay approximate until **CV-1 fine-tuning** — for which the owner is
+asked to collect ORIGINAL shed photos (not screenshots), 50–100 varied shots
+(distances, light, densities), as the labelled training set.
