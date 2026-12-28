@@ -319,3 +319,35 @@ birds visible) showing **1 bird detected**. Instruction: send all agents to chec
 
 **Open decisions (owner):** Ultralytics AGPL Enterprise License; CV-1 dataset capture
 (farm-condition images) to actually close the accuracy gap.
+
+## 2026-12-28 — Permanent agent-skills model installed (ERP: accounts, inventory, ledger, accounting)
+
+**Trigger:** owner instruction — clone `mattpocock/skills` and
+`anthropics/knowledge-work-plugins`, study their model, work out the logical improvements for
+the app's ERP areas (accounts, inventory, ledger, accounting), and make the model permanent
+for all future work.
+
+**1. Reference study:**
+- `mattpocock/skills` cloned to sandbox `worktrees/mp-skills`: composable SKILL.md skills
+  (user-invoked vs model-invoked), shared-language/GLOSSARY discipline, spec-first flow,
+  AGENTS.md as the agent entry point.
+- `anthropics/knowledge-work-plugins` cloned to sandbox `worktrees/knowledge-work-plugins`:
+  domain plugins (finance, small-business, operations...) with `skills/<name>/SKILL.md` +
+  `reference/` + `gotchas.md` + router skill; finance/small-business skills (journal-entry,
+  reconciliation, month-end-prep, inventory-planner) studied for ERP discipline patterns.
+
+**2. ERP surface audit (main `072ea65`):** tenancy/RBAC + ActivityLog solid; DailyEntry
+(feed/weight/mortality), VaccineTask, EggRecord exist; **no ledger, no inventory, no COA, no
+accounting workflow** — the gap is a double-entry core with inventory and parties as
+subledgers.
+
+**3. Deliverables (this commit):**
+- `docs/erp-roadmap.md` — target architecture (ledger core + 3 subledgers), ground rules
+  (paise BigInt money, base-unit quantities, immutable lines, idempotent generators, TaxRate
+  table), phased plan A–D, open owner decisions.
+- `skills/` plugin — `erp-router` + `accounts` + `ledger` + `inventory` + `accounting`
+  SKILL.md files + `_shared/` (conventions, glossary, gotchas) + README.
+- `AGENTS.md` — repo entry point for every future agent (rules, session protocol, skill map).
+
+**Rule going forward:** ERP code lands only through the relevant skill's checklist; WORKLOG
+records the skill used. Non-docs code changes in this commit: none.
