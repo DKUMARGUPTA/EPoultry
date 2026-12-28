@@ -543,3 +543,72 @@ wiring); TaxRate seed rows (CA sign-off); ledger API routes/UI (Phase B/C);
 CV-1 fine-tune (owner photo collection 50–100 originals; AGPL decision open);
 email provider decision (Resend) if email-based forgot-password + notifications
 are wanted — the admin-issued link flow above works without it.
+
+## 2026-12-28 (late) — ERP Phase B shipped: inventory subledger live (lots/moves, FEFO/FIFO, exact lot-cost posting, reorder wired)
+
+**Trigger:** owner "Yes go ahead" on the pending list (top actionable item = Phase B).
+Skills used: `skills/inventory` (checklist run) + `skills/accounts` (event map) + `skills/_shared/*`.
+
+**1. Schema (both dialects, `SCHEMA PARITY OK`):** `StockLot` (kind FEED/MEDICINE/VACCINE/EGG,
+itemCode, qtyIn BigInt, **lotCostPaise = EXACT lot total**, expiry for FEFO, sourceType/sourceId)
++ `StockMove` (IN/OUT/ADJUST/WASTE, qty BigInt, **costPaise = this move's exact money share**,
+`sourceKey` semantic idempotency `"daily-entry:<flockId>:d<day>"` — survives delete+recreate
+of the source row; `@@unique([sourceKey, lotId, kind])`). Farm relations added. **Pushed to
+Supabase prod additively (0 rows):** 14+13 columns, 3 FKs + sourceKey unique, 7 indexes
+verified in pg_catalog (`scripts/push-phase-b-prod.js`, sandbox).
+
+**2. Cost-model decision (money precision, recorded):** a per-GRAM unit cost cannot exist in
+integer paise (₹32.50/kg = 3.25 paise/g — 7.7% rot on a ₹812 lot). Lots carry their EXACT
+TOTAL cost; each consuming move takes a cumulative-exact prefix share
+(`proportionalCostPaise`): Σ move costs over a lot's life == lotCostPaise exactly, last unit
+absorbs the remainder. Stock value = lotCost − Σ consuming costs → **GL 1100/1110/1120/1130
+reconciles to the stock report with zero drift** (integration test asserts the tie-out).
+Skill doc updated with the refined shape.
+
+**3. Rules live:** FEFO for MEDICINE/VACCINE (expired lots BLOCKED from consumption and
+reported — they route through WASTE, never silently consumed); FIFO for FEED at per-lot
+cost; EGG newest-first; negative stock rejected at the API (409 + clear message); WASTE is
+first-class with mandatory memo; ADJUST signed with mandatory memo; manual OUT of expired
+stock → 409 "record WASTE instead".
+
+**4. Idempotent generators (gap-honest, operations never blocked):**
+`DailyEntry.feedKg` → grams OUT (kg→grams ONCE at the boundary) + one balanced 5020/1100
+entry per day even across several FIFO lots; `VaccineTask` DONE with EXPLICIT
+`consumeDoses` + `itemCode` → FEFO OUT + 5040/1120 (the free-text `dose` field is never
+parsed — parsing "0.5 ml" would invent a fact); `EggRecord` → nil-cost lot + IN + WASTE for
+broken (no GL posting — Phase D valuation decision recorded, subledger-only). Shortfall
+consumes what real lots cover + writes `erp.stock.gap` to the Activity log. Deleting an
+entry/egg record KEEPS the generated moves (physical facts) with an advisory response note.
+
+**5. API + UI:** `GET /api/inventory` (derived on-hand per item/lot, recent moves, reorder
+analysis from REAL OUT-move velocity — the Phase A engine finally has its stock tables);
+`POST /api/inventory` purchase (lot + IN move + balanced 1100/2020 posting in ONE tx);
+`POST /api/inventory/moves` (OUT/WASTE/ADJUST). `inventoryModule` plan flag added (beta:
+true everywhere — the paid switch stays in plans.js). `/inventory` page: stats, reorder +
+expiry panel ("not enough history" states are honest), purchase form (kg input for feed,
+₹ lot total), usage/waste/adjust forms, lots + moves tables; nav Inventory link (IcBox).
+`postEntryCore` added to the ledger lib (composable tx posting; `postEntry` behavior
+unchanged — ledger suite green).
+
+**6. Tests + full lane green:** `test-inventory.mjs` — pure (FIFO/FEFO ordering, shortfall
+policy, validations, posting map, EXACT allocation + reconciliation math, usage series) +
+SQLite integration lane (generators, idempotency incl. delete+recreate, FEFO expiry
+blocking, nil-cost GL skip, per-lot cost reconciliation == lotCostPaise, subledger↔GL
+tie-out, cascade). CI step + test-all lane added. Whole lane: math 37 · engine · gst ·
+reorder · auth-reset · image-quality 16 · blob-split 13 · ledger · inventory · parity ·
+build · phase0 27 · teach 49 · practices 42 · functional 20 · saas 52 · security 41.
+
+**7. E2E smoke (fresh SQLite, prod server, no bypass):** register → 2 purchases →
+over-consume 409 → manual OUT → flock + daily entry (generator) → vaccine consumeDoses →
+egg record. DB verify: on-hand exact (7000g / 14 doses / 113 eggs), 5 journal entries
+Σ(debit−credit)=0, costs traceable to the paisa: ₹812.50 lot → ₹260 (8 kg) + ₹325 (10 kg)
++ ₹900 (6 doses).
+
+**8. Bugs caught & fixed during verification:** moves route `select` missed `lotId` →
+`onHandByLot` silently skipped rows and on-hand read 0 (added + commented); smoke's test
+helper didn't mirror the route's purchase posting (fixed in the test).
+
+**Still pending (honest):** TaxRate seed rows (CA sign-off); ledger API routes + UI
+(Phase B/C); Phase C parties/bills/payments; CV-1 fine-tune (owner photo collection);
+email provider decision. `dev.db`/`smoke.db` local-only; smoke script kept at sandbox
+`scripts/phase-b-smoke.sh`.

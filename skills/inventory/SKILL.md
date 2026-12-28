@@ -15,14 +15,22 @@ columns drift, idempotent generators) apply in full.
 
 ```
 StockLot  { id, farmId, kind: FEED|MEDICINE|VACCINE|EGG, itemCode, itemName,
-            unit: GRAM|DOSE|TABLET|PIECE, qtyIn, unitCostPaise BigInt,
-            supplierName?, lotNo?, expiryDate?, receivedAt, sourceType, sourceId }
+            unit: GRAM|DOSE|TABLET|PIECE, qtyIn, lotCostPaise BigInt (EXACT TOTAL
+            of the lot — per-GRAM unit pricing would round), supplierName?, lotNo?,
+            expiryDate?, receivedAt, sourceType, sourceId }
 StockMove { id, farmId, lotId, kind: IN|OUT|ADJUST|WASTE, qty BigInt,
-            date, sourceType, sourceId, userId, memo? }
+            costPaise BigInt (this move's exact money share),
+            date, sourceType, sourceId, sourceKey?, userId, memo? }
 ```
 
 On-hand per item = Σ IN + Σ ADJUST(+) − Σ OUT − Σ WASTE over its lots (ADJUST rows carry
-signed qty and a mandatory memo). The value of on-hand uses each lot's own `unitCostPaise`.
+signed qty and a mandatory memo). Cost model (built 2026-12-28): a lot carries its exact
+TOTAL cost (`lotCostPaise`) because a per-GRAM unit cost cannot exist in integer paise
+(₹32.50/kg = 3.25 paise/g). Each consuming move takes a cumulative-exact prefix share of
+the lot total (`proportionalCostPaise` in `lib/inventory/stock.js`): Σ move costs over a
+lot's life == its lotCostPaise exactly (the last unit absorbs the remainder). Stock VALUE
+= lotCost − Σ consuming move costs, which ties GL 1100/1110/1120/1130 to the stock report
+with zero drift (asserted in `scripts/test-inventory.mjs`).
 
 ## Consumption rules (who consumes what, and how)
 
