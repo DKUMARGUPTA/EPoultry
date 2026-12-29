@@ -23,6 +23,10 @@ const PROTECTED_PAGES = [
   '/team',
   '/admin',
   '/weather',
+  '/inventory',
+  '/parties',
+  '/invoices',
+  '/books',
 ];
 
 const AUTH_PAGES = ['/login', '/register'];

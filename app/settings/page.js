@@ -1,7 +1,9 @@
 import SettingsClient, { ChangePassword } from '@/components/settings-client';
+import { TaxRateForm } from '@/components/accounting-client';
 import { redirect } from 'next/navigation';
 import { getSessionUser } from '@/lib/auth';
 import { getSettings } from '@/lib/settings';
+import { db } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +21,7 @@ export default async function Settings() {
   const user = await getSessionUser();
   if (!user) redirect('/login');
   const initial = await getSettings(user.farmId ?? null);
+  const taxRates = user.farmId ? await db.taxRate.findMany({ where: { OR: [{ farmId: user.farmId }, { farmId: null }] }, orderBy: [{ code: 'asc' }, { effectiveFrom: 'desc' }] }) : [];
 
   return (
     <>
@@ -26,6 +29,39 @@ export default async function Settings() {
       <div className="page-sub">AI engine configuration and the dataset pipeline behind your future YOLO model</div>
 
       <ChangePassword />
+
+      <div className="card">
+        <h3>Tax rates (GST) — data-driven, CA-verified</h3>
+        <p className="muted" style={{ fontSize: 12.5, marginBottom: 8 }}>
+          These rows feed the invoicing engine — the app never hardcodes tax law. Enter a rate ONLY after your CA
+          verifies it against the current CBIC notification; the audit log records who entered it and when.
+        </p>
+        {user.role === 'FARM_ADMIN' || user.role === 'SUPER_ADMIN' ? (
+          <TaxRateForm isSuperAdmin={user.role === 'SUPER_ADMIN'} />
+        ) : (
+          <p className="muted" style={{ fontSize: 12 }}>Only farm admins can add rates.</p>
+        )}
+        {taxRates.length > 0 && (
+          <div className="tblwrap mt8">
+            <table className="tbl">
+              <thead><tr><th>Code</th><th>Name / verification note</th><th>Rate</th><th>HSN</th><th>Effective from</th><th>Scope</th><th>Active</th></tr></thead>
+              <tbody>
+                {taxRates.map((r) => (
+                  <tr key={r.id}>
+                    <td><b>{r.code}</b></td>
+                    <td>{r.name}</td>
+                    <td className="num">{r.ratePct}%</td>
+                    <td className="num">{r.hsnCode || '—'}</td>
+                    <td>{new Date(r.effectiveFrom).toLocaleDateString('en-IN')}</td>
+                    <td>{r.farmId ? 'this farm' : 'platform default'}</td>
+                    <td>{r.active ? <span className="chip green">active</span> : <span className="chip grey">inactive</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
 
       <SettingsClient initial={initial} role={user.role} />
 
