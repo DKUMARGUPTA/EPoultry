@@ -97,7 +97,7 @@ posts into, with inventory and payables/receivables as subledgers that reconcile
   rounding), plus route smoke coverage.
 - **Decision point for owner:** minimum-stock / reorder alerts (yes/no, per-item or per-shed).
 
-### Phase C — Parties: farmer accounts, vendor bills, vouchers, day-book
+### Phase C — Parties: farmer accounts, vendor bills, vouchers, day-book  ← SHIPPED 2026-12-28
 
 - Models: `Party` (farmId, kind FARMER/VENDOR/OTHER, name, phone, gstin optional,
   openingBalancePaise), `Bill` (partyId, lines JSON, totalPaise, gstPaise, dueDate, status),
@@ -109,7 +109,7 @@ posts into, with inventory and payables/receivables as subledgers that reconcile
 - UI: day-book (filterable journal view), party statement, outstanding list.
 - Tests: bill math, payment allocation, party statement balance; DB-free.
 
-### Phase D — Accounting outputs: GST invoices, close, P&L
+### Phase D — Accounting outputs: GST invoices, close, P&L  ← SHIPPED 2026-12-28 (invoice gated on CA-verified TaxRate rows)
 
 - GST invoice for egg/bird sales: `Invoice` (buyer, lines, taxablePaise, taxPaise split
   CGST/SGST/IGST from the `TaxRate` table), printable HTML view. **Rates must be confirmed by
@@ -148,6 +148,8 @@ run**, and WORKLOG records which skill was used.
 | GST invoicing scope | **BIRD SALES ONLY first** | `TaxRate` model is data-driven (farmId-null platform defaults; rates set/verified by the farm's CA — the app never hardcodes tax law). `lib/gst.js` ships bird-sale invoice math (`buildInvoice`, half-up paise rounding). Egg/manure invoicing stays out of scope until the owner asks |
 | Reorder alerts | **NOW** | `lib/inventory/reorder.js` pure engine shipped + fixture-tested today (CRITICAL/LOW/OK/DEAD/NO_DATA, lead-time + safety-stock math, expiry flags). UI/API wiring lands with Phase B `StockLot` — alerts cannot run on stock tables that do not exist yet, so the engine ships first and plugs in |
 | Phase B (inventory) | **APPROVED** ("Yes go ahead" 2026-12-28) | Built: `StockLot`/`StockMove` (both schemas, parity green, pushed to Supabase prod additively, 0 rows), FEFO/FIFO + EGG-newest consumption, exact lot-cost allocation (`lotCostPaise` + per-move `costPaise`, Σ costs == lot cost), idempotent generators (DailyEntry feed, VaccineTask doses, EggRecord production), inventory API + `/inventory` UI, reorder analysis wired to real OUT-move velocity, `test-inventory.mjs` + CI lane. Cost-model refinement recorded in `skills/inventory/SKILL.md` |
+| Phase C (parties, bills, payments, settlement, day-book) | **OWNER GO-AHEAD** ("fix all issues and gaps", 2026-12-28) | Shipped same day: Party/Bill/Payment/PostingPeriod (both dialects + prod push, 0 rows), /parties + statements + ageing, day-book + trial balance + vouchers (/books), farmer-settlement posting with the gap gate (absent ≠ zero). Scope recorded: bills are subledger-only (goods post at stock-in; services via owner voucher); payments settle specific bills only (no silent advances); OTHER-kind parties carry no GL postings until the owner asks |
+| Phase D (GST invoices, close, P&L/balance sheet) | **OWNER GO-AHEAD** (same session) | Shipped same day: /invoices printable tax invoices for bird sales — rate ONLY from a CA-verified TaxRate row (feature off until then, no defaults), explicit CGST+SGST vs IGST stream (never inferred), per-farm sequential numbering (gapless-within-FY compliance question flagged to the owner), cash-sale posting; month-end close checklist endpoint + lock (PostingPeriod gate on EVERY posting path); P&L + balance sheet with visible A = L + E + retained-result assertion |
 
 Remaining open (owner, non-blocking): CoA numbering tweaks (default proposed in `skills/accounts/SKILL.md`), initial `TaxRate` values sign-off, Phase B start date.
 

@@ -647,3 +647,90 @@ appbar CTAs survive mobile. Health endpoint: `EPoultry 7.1.0`, db connected. CI 
 **4. No code change required** — this entry is a prod-state + diagnosis record. Diagnostic
 and fix scripts stay in the sandbox (they read the credentials vault; committing them would
 put vault paths into a public repo).
+
+## 2026-12-28 (third night) — ERP Phase C + Phase D shipped: parties → settlement → invoices → close; the double-entry loop is complete
+
+**Trigger:** owner "Go ahead and fix all issues and gaps" on the reported pending list
+(ledger API+UI, Phase C parties, Phase D outputs — the items that were dev-work; TaxRate
+seeds / CV-1 photos / email decision stay owner-blocked by design). Skills run:
+`erp-router` routing + `_shared` conventions/gotchas + `accounting` (owner of this layer)
++ `accounts` (event map) + `ledger` (posting discipline).
+
+**1. Schema (both dialects, `SCHEMA PARITY OK`; pushed to Supabase prod additively, 0 rows
+— 5 tables, 10 constraints, 11 indexes verified in pg_catalog, `scripts/push-phase-cd-prod.js`):**
+`PostingPeriod` (farmId+yearMonth unique, OPEN/CLOSED), `Party` (FARMER/VENDOR/OTHER,
+**payable-positive** opening balance documented), `Bill` (lines JSON in a String column —
+write-once/read-whole keeps SQLite and Postgres identical; no mutable status column),
+`Payment` (direction OUT/IN, allocations JSON), `Invoice` (bird sale; explicit taxStream;
+unique (farmId, invoiceNo) as the numbering guard).
+
+**2. Money core:** `lib/money.js` gains `splitPaise()` (largest-remainder over fixed-point
+weights, negative-safe) — the conventions doc referenced it but it did not exist. Parts
+ALWAYS sum exactly to the whole; CGST/SGST halves and payment allocations use it. 80-check
+`test-accounting.mjs` pins the exactness edges (odd paise, 3-way splits, negatives, 1-paise).
+
+**3. Phase C — parties/bills/payments/vouchers/day-book:**
+- Balances are DERIVED: payable = opening + bills + ΣIN − ΣOUT (never stored, the drift
+  gotcha). Ageing 0–30/31–60/61–90/90+ from bill date — totals alone hide stuck money.
+- Payment allocations are MANDATORY and must sum exactly; over-payment is REJECTED with a
+  clear message (advances are explicit owner-approved opening balances — never silent).
+  GL leg posts atomically with the payment row: DR 2010/2020 · CR 1010 cash / 1020 bank
+  (direction-aware). OTHER-kind parties are subledger-only (recorded scope decision —
+  inventing a customer-receivable code without owner sign-off is forbidden by `accounts`).
+- **Bills are subledger records, no GL posting at creation** (recorded): goods purchases
+  already post at stock-in — a second posting would double-count; service bills reach the
+  ledger through an owner-classified voucher. The close checklist compares subledger vs GL
+  control per party kind and surfaces the difference so missing source events get fixed.
+- **Farmer settlement:** the formula is owned by the business (skill says so) — the repo
+  owns the CORRECTNESS: every day 1..N of the flock must have a DailyEntry (missing days
+  return a listed 409 — absent ≠ zero, partial-data settlements over/under-pay), one
+  settlement per flock (SETTLEMENT/flockId lookup guard), reversible only via the ledger's
+  reversal. Components: owner picks {DEBIT charge → payable up | CREDIT recovery → payable
+  down, contra account from the COA dropdown, description, amount}; the 2010 balancing leg
+  takes the OPPOSITE side so the entry balances by construction. **Test-caught bug:** the
+  first implementation flipped the balancing leg (all-CREDIT components produced 0 ≠ 200000)
+  — fixed and pinned by tests in both directions.
+- Day-book (/books): chronological POSTED entries with lines, source links, reversal marks;
+  trial balance asserts net-zero in the response; manual voucher posts through `postEntry`
+  with a new VOUCHER sourceType and COA-dropdown-only account codes.
+
+**4. Phase D — GST invoices, close, statements:**
+- Invoicing is gated on a TaxRate ROW (farm-scoped wins over platform default; effective
+  date + active respected; none → 409 with instructions to Settings → Tax rates). The code
+  never hardcodes tax law and the tax stream (CGST+SGST vs IGST) is an explicit farm choice,
+  never inferred. `lib/gst.js buildInvoice` untouched; splitTax exact; cash-sale posting
+  DR 1010 / CR 4020 + 2100 in ONE tx with the invoice row (entry sourceId backfilled).
+  Numbering per-farm sequential INV-YYYY-MM-NNNN — **gapless-within-FY compliance question
+  flagged to the owner** (count-based + unique index; a voided/cancelled invoice design is
+  a Phase D+ decision, not silently made here).
+- **Period lock:** `postEntry` + `postEntryCore` reject postings into a CLOSED PostingPeriod
+  (same-tx check on BOTH paths so generators/settlements/invoices are all covered); absence
+  of rows = OPEN — additive, zero migration risk for existing farms. Close = OWNER action
+  writing the period row; reopen records who did it (ActivityLog `erp.period.lock/reopen`).
+- Month-end close checklist (GET /api/close + /books panel): completeness (per-flock missing
+  days listed), inventory↔GL 1100-1130 reconciliation, parties↔2010/2020, trial balance +
+  orphan-source count, P&L + balance sheet (A = L + E + retained result shown and asserted),
+  lock status. One ritual, visible evidence, no zero-filling.
+- Reports: P&L by range + balance sheet from SQL GROUP BY aggregates (never load-all-reduce).
+
+**5. Incidental real bug found & fixed:** `.github/workflows/ci.yml` push trigger was the
+malformed scalar `branches: ain]` — it never matched main; CI only ran via PRs/dispatch.
+Fixed to `[main]`; accounting suite added to the CI lane + `test-all.sh` (which had also
+been missing the ledger/gst/reorder lanes locally).
+
+**6. Tests + full lane green:** `test-accounting.mjs` 80 checks (pure CI + SQLite integration:
+payment tie-out, settlement compound entry both directions, period lock blocking + reopen
+resumes postings, invoice math 10 @ ₹105 @ 5% → exact CGST/SGST, stored split re-read
+equality). Whole lane: math 37 · engine · auth-reset · ledger · gst · reorder · inventory ·
+accounting · parity · build · practices 42 · functional 20 · saas 52 · security 41 ·
+FULL LANE GREEN.
+
+**7. Prod verified:** 5 tables live (0 rows); health EPoultry 7.1.0. UI smoke pending the
+deploy — owner flow: Settings → Tax rates (after CA) → /invoices; /parties for bills and
+payments; /books for the month-end close.
+
+**Still pending (honest):** TaxRate seed values (CA sign-off — the feature ships but stays
+off until a rate row exists); CV-1 fine-tune (owner photo collection, AGPL decision);
+email provider decision (Resend) for email-based forgot-password + notifications; ledger
+period-close e2e in production once the first real month closes; gapless invoice numbering
+decision if the owner wants compliance-grade sequencing.
