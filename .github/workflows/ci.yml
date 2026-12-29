@@ -80,6 +80,10 @@ jobs:
       - name: ERP inventory — FIFO/FEFO, shortfall policy, postings
         run: node scripts/test-inventory.mjs
 
+      # ---- ERP Phase C+D (accounting) — pure suites, DB-free ----
+      - name: ERP accounting — allocations, settlement, GST gating, close gate
+        run: node scripts/test-accounting.mjs
+
       # Production build with a throwaway SQLite file DB (Next.js build itself
       # does not touch the DB, but Prisma client generation needs a datasource).
       - name: Next.js build
