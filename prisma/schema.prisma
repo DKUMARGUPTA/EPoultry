@@ -31,6 +31,11 @@ model Farm {
   taxRates        TaxRate[]
   stockLots       StockLot[]
   stockMoves      StockMove[]
+  postingPeriods  PostingPeriod[]
+  parties         Party[]
+  bills           Bill[]
+  payments        Payment[]
+  invoices        Invoice[]
 }
 
 model User {
@@ -293,7 +298,7 @@ model JournalEntry {
   farm         Farm          @relation(fields: [farmId], references: [id], onDelete: Cascade)
   date         DateTime
   memo         String
-  sourceType   String        @default("MANUAL") // MANUAL | DAILY_ENTRY | EGG_SALE | BIRD_SALE | SETTLEMENT | BILL | PAYMENT | STOCK_MOVE
+  sourceType   String        @default("MANUAL") // MANUAL | VOUCHER | DAILY_ENTRY | EGG_SALE | BIRD_SALE | SETTLEMENT | BILL | PAYMENT | STOCK_MOVE
   sourceId     Int?          // id of the originating row (e.g. DailyEntry.id)
   status       String        @default("POSTED") // POSTED | REVERSED
   reversedById Int?          @unique // id of the reversal entry that cancels this one
@@ -417,4 +422,132 @@ model StockMove {
   @@index([farmId, kind, date])
   @@index([farmId, sourceKey])
   @@unique([sourceKey, lotId, kind])
+}
+
+// ---------------- ERP Phase C: parties, bills, payments, periods ----------------
+// Party subledger balances must reconcile monthly to GL control accounts
+// 2010 Farmer Payable / 2020 Vendor Payable (skills/accounting + skills/ledger).
+// Bill and payment statuses are DERIVED from payment allocations — never stored
+// mutable columns (the drift gotcha). Bill lines / payment allocations are JSON
+// documents in String columns (write-once, read-whole; identical on SQLite and
+// Postgres — no dialect-specific Json behaviour).
+model PostingPeriod {
+  id        Int       @id @default(autoincrement())
+  farmId    Int
+  farm      Farm      @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  yearMonth String    // 'YYYY-MM'
+  status    String    @default("OPEN") // OPEN | CLOSED — CLOSED rejects new postings (ledger gate)
+  closedAt  DateTime?
+  closedBy  String?
+  createdAt DateTime  @default(now())
+
+  @@unique([farmId, yearMonth])
+  @@index([farmId])
+}
+
+model Party {
+  id                  Int       @id @default(autoincrement())
+  farmId              Int
+  farm                Farm      @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  kind                String    // FARMER | VENDOR | OTHER
+  name                String
+  phone               String?
+  gstin               String?
+  address             String?
+  openingBalancePaise BigInt    @default(0) // signed, payable-positive:
+                                            // >0 we owe the party (credit on 2010/2020),
+                                            // <0 party owes us (explicit owner-approved advance).
+  notes               String?
+  createdAt           DateTime  @default(now())
+  bills               Bill[]
+  payments            Payment[]
+  invoices            Invoice[]
+
+  @@index([farmId])
+  @@index([farmId, kind])
+}
+
+model Bill {
+  id            Int       @id @default(autoincrement())
+  farmId        Int
+  farm          Farm      @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  partyId       Int
+  party         Party     @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  billNo        String?   // the vendor's own invoice number
+  date          DateTime
+  dueDate       DateTime?
+  lines         String    @default("[]") // JSON [{description, qty, unitPricePaise, taxablePaise, taxPaise, grandPaise}]
+  subtotalPaise BigInt    @default(0) // taxable total
+  taxPaise      BigInt    @default(0)
+  totalPaise    BigInt    // grand total owed = subtotal + tax
+  notes         String?
+  sourceType    String    @default("MANUAL")
+  sourceId      Int?
+  userId        Int?
+  actor         String?
+  createdAt     DateTime  @default(now())
+
+  @@index([farmId])
+  @@index([partyId])
+  @@index([farmId, date])
+}
+
+model Payment {
+  id          Int       @id @default(autoincrement())
+  farmId      Int
+  farm        Farm      @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  partyId     Int
+  party       Party     @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  direction   String    // OUT = we pay the party | IN = the party pays us (recovery)
+  amountPaise BigInt
+  mode        String    // CASH | UPI | BANK | CHEQUE
+  refNo       String?
+  date        DateTime
+  allocations String    @default("[]") // JSON [{billId, amountPaise}] — Σ == amountPaise, each ≤ bill outstanding
+  notes       String?
+  sourceType  String    @default("MANUAL") // MANUAL | SETTLEMENT
+  sourceId    Int?
+  userId      Int?
+  actor       String?
+  createdAt   DateTime  @default(now())
+
+  @@index([farmId])
+  @@index([partyId])
+  @@index([farmId, date])
+}
+
+// ---------------- ERP Phase D: GST invoices (bird sales first — owner decision 2026-12-28) ----------------
+// Rates come from TaxRate rows only (never hardcoded — gotcha). Tax stream is
+// chosen explicitly at creation (CGST_SGST | IGST), never guessed. The invoice
+// posts Cash debit / Bird Sales 4020 + GST Output 2100 credit as ONE fact with
+// the inventory and ledger skills' posting rules.
+model Invoice {
+  id            Int       @id @default(autoincrement())
+  farmId        Int
+  farm          Farm      @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  invoiceNo     String    // per-farm sequential: INV-YYYY-MM-NNNN (unique per farm)
+  partyId       Int?
+  party         Party?    @relation(fields: [partyId], references: [id])
+  buyerName     String    // walk-in buyers allowed (name + phone), party optional
+  buyerPhone    String?
+  buyerGstin    String?
+  placeOfSupply String?
+  taxStream     String    // CGST_SGST | IGST — explicit, never inferred
+  date          DateTime
+  lines         String    // JSON [{description, hsnCode, qty, unit, unitPricePaise, ratePct, lineTotalPaise, taxPaise, grandPaise}]
+  taxablePaise  BigInt
+  taxPaise      BigInt
+  cgstPaise     BigInt    @default(0)
+  sgstPaise     BigInt    @default(0)
+  igstPaise     BigInt    @default(0)
+  grandPaise    BigInt
+  ratePct       Float     // audit copy of the TaxRate rate the invoice used
+  entryId       Int?      // the journal entry this sale posted
+  userId        Int?
+  actor         String?
+  createdAt     DateTime  @default(now())
+
+  @@unique([farmId, invoiceNo])
+  @@index([farmId])
+  @@index([farmId, date])
 }

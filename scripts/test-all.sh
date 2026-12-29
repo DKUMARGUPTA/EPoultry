@@ -21,6 +21,10 @@ node scripts/test-math.mjs || exit 1
 node scripts/test-engine.mjs || exit 1
 node scripts/test-auth-reset.mjs || exit 1   # password policy + reset-token hashing; SQLite integration runs locally (DATABASE_URL set), skips in CI
 node scripts/test-inventory.mjs || exit 1   # Phase B: FIFO/FEFO + generators; SQLite integration runs locally, skips in CI
+node scripts/test-ledger.mjs || exit 1     # Phase A: posting core; SQLite lane runs locally, skips in CI
+node scripts/test-gst.mjs || exit 1        # bird-sale invoice math
+node scripts/test-reorder.mjs || exit 1    # reorder engine
+node scripts/test-accounting.mjs || exit 1 # Phase C+D: allocations, settlement, tax, close gate; SQLite lane runs locally
 
 echo "== [4/6] build =="
 npm run build || exit 1
